@@ -13,8 +13,9 @@ set RandomSeed 123
 ## MOD2: set vtx mode timing to MC truth
 
 set B 3.0
-set R 2.8
-set HL 2.8
+# ParticlePropagator cylinder = ECAL front face (the solenoid, R ~ 2.8 m, is behind the calorimeter)
+set R 2.2
+set HL 2.4
 
 
 #######################################
@@ -376,8 +377,31 @@ module DualReadoutCalorimeter Calorimeter {
   }
 
   set PhotonPointing true
-  set PointingThetaResolutionFormula { (abs(eta) <= 2.4) * sqrt(87.8^2/energy + 31.6^2)*1E-3 }
-  set PointingPhiResolutionFormula   { (abs(eta) <= 2.4) * cosh(eta) * sqrt(89.1^2/energy + 42.3^2)*1E-3 }
+
+  # Grainita inverted-pointing resolution [mrad]: sqrt(a^2/E + (b/E)^2 + d^2 + (kappa*(10*delta)^p)^2), a..p linear
+  # in c = |tanh(eta)| (endcap: c = 0.7211); delta [rad] = flight vs IP ray of impact; phi formula x cosh(eta).
+
+  set PointingThetaResolutionFormula {
+    (abs(eta) <= 0.91) * 1E-3 * sqrt(
+      (27.2359 + 11.5932*abs(tanh(eta)))^2/energy + ((33.7430 - 8.2470*abs(tanh(eta)))/energy)^2 +
+      (-2.4053 + 13.1219*abs(tanh(eta)))^2 +
+      ((12.3425 - 3.3200*abs(tanh(eta))) * pow(10*delta, 1.0302 + 0.5491*abs(tanh(eta))))^2 ) +
+    (abs(eta) > 0.91 && abs(eta) <= 2.4) * 1E-3 * sqrt(
+      (27.2359 + 11.5932*0.7211)^2/energy + ((33.7430 - 8.2470*0.7211)/energy)^2 +
+      (-2.4053 + 13.1219*0.7211)^2 +
+      ((12.3425 - 3.3200*0.7211) * pow(10*delta, 1.0302 + 0.5491*0.7211))^2 )
+  }
+
+  set PointingPhiResolutionFormula {
+    (abs(eta) <= 0.91) * cosh(eta) * 1E-3 * sqrt(
+      (28.7741 + 3.0523*abs(tanh(eta)))^2/energy + ((32.1703 - 2.6984*abs(tanh(eta)))/energy)^2 +
+      (-1.1921 + 4.5678*abs(tanh(eta)))^2 +
+      ((11.6720 + 0.5006*abs(tanh(eta))) * pow(10*delta, 1.0873 + 0.1168*abs(tanh(eta))))^2 ) +
+    (abs(eta) > 0.91 && abs(eta) <= 2.4) * cosh(eta) * 1E-3 * sqrt(
+      (28.7741 + 3.0523*0.7211)^2/energy + ((32.1703 - 2.6984*0.7211)/energy)^2 +
+      (-1.1921 + 4.5678*0.7211)^2 +
+      ((11.6720 + 0.5006*0.7211) * pow(10*delta, 1.0873 + 0.1168*0.7211))^2 )
+  }
 
   set pi [expr {acos(-1)}]
 

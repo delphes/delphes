@@ -57,6 +57,9 @@ Int_t DelphesFormula::Compile(const char *expression)
     buffer.Append(*it);
   }
 
+  // "delta" must be replaced before "eta", which it contains
+  buffer.ReplaceAll("delta", "[5]");
+
   buffer.ReplaceAll("d0", "[0]");
   buffer.ReplaceAll("dz", "[1]");
   buffer.ReplaceAll("ctgTheta", "[2]");
@@ -81,7 +84,7 @@ Int_t DelphesFormula::Compile(const char *expression)
 
 //------------------------------------------------------------------------------
 
-Double_t DelphesFormula::Eval(Double_t pt, Double_t eta, Double_t phi, Double_t energy, Candidate *candidate)
+Double_t DelphesFormula::Eval(Double_t pt, Double_t eta, Double_t phi, Double_t energy, Candidate *candidate, Double_t delta)
 {
 
   Double_t d0 = 0., dz = 0., ctgTheta = 0., radius = 0., density = 0.;
@@ -95,7 +98,7 @@ Double_t DelphesFormula::Eval(Double_t pt, Double_t eta, Double_t phi, Double_t 
   }
 
   Double_t x[4] = {pt, eta, phi, energy};
-  Double_t params[5] = {d0, dz, ctgTheta, radius, density};
+  Double_t params[6] = {d0, dz, ctgTheta, radius, density, delta};
   return EvalPar(x, params);
 }
 
