@@ -267,48 +267,49 @@ void DelphesBranchElement7<REveTrackList>::ReadBranch()
 // four-vectors of the objects of any branch
 //------------------------------------------------------------------------------
 
+TLorentzVector DelphesBranchBase7::Vector(TObject *object)
+{
+  TLorentzVector v;
+  TString type = object->IsA()->GetName();
+  if(type == "Jet")
+  {
+    Jet *jet = (Jet *)object;
+    v.SetPtEtaPhiM(jet->PT, jet->Eta, jet->Phi, jet->Mass);
+  }
+  else if(type == "MissingET")
+  {
+    MissingET *met = (MissingET *)object;
+    v.SetPtEtaPhiM(met->MET, met->Eta, met->Phi, 0.);
+  }
+  else if(type == "Tower")
+  {
+    Tower *tower = (Tower *)object;
+    v.SetPtEtaPhiM(tower->ET, tower->Eta, tower->Phi, 0.);
+  }
+  else if(type == "Track")
+    v = ((Track *)object)->P4();
+  else if(type == "Electron")
+    v = ((Electron *)object)->P4();
+  else if(type == "Muon")
+    v = ((Muon *)object)->P4();
+  else if(type == "Photon")
+    v = ((Photon *)object)->P4();
+  else if(type == "GenParticle")
+    v = ((GenParticle *)object)->P4();
+  return v;
+}
+
 std::vector<TLorentzVector> DelphesBranchBase7::Vectors(TClonesArray *branch)
 {
   std::vector<TLorentzVector> output;
   if(!branch) return output;
-  TString type = branch->GetClass()->GetName();
+  bool genParticles = TString(branch->GetClass()->GetName()) == "GenParticle";
   TIter it(branch);
   TObject *object;
   while((object = it.Next()))
   {
-    TLorentzVector v;
-    if(type == "Jet")
-    {
-      Jet *jet = (Jet *)object;
-      v.SetPtEtaPhiM(jet->PT, jet->Eta, jet->Phi, jet->Mass);
-    }
-    else if(type == "MissingET")
-    {
-      MissingET *met = (MissingET *)object;
-      v.SetPtEtaPhiM(met->MET, met->Eta, met->Phi, 0.);
-    }
-    else if(type == "Tower")
-    {
-      Tower *tower = (Tower *)object;
-      v.SetPtEtaPhiM(tower->ET, tower->Eta, tower->Phi, 0.);
-    }
-    else if(type == "Track")
-      v = ((Track *)object)->P4();
-    else if(type == "Electron")
-      v = ((Electron *)object)->P4();
-    else if(type == "Muon")
-      v = ((Muon *)object)->P4();
-    else if(type == "Photon")
-      v = ((Photon *)object)->P4();
-    else if(type == "GenParticle")
-    {
-      GenParticle *particle = (GenParticle *)object;
-      if(particle->Status != 1) continue;
-      v = particle->P4();
-    }
-    else
-      continue;
-    output.push_back(v);
+    if(genParticles && ((GenParticle *)object)->Status != 1) continue;
+    output.push_back(Vector(object));
   }
   return output;
 }

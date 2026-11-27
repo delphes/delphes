@@ -24,6 +24,9 @@
 #include <set>
 #include <vector>
 
+#include <functional>
+
+#include <ROOT/REveDataCollection.hxx>
 #include <ROOT/REveElement.hxx>
 
 class DelphesBranchBase7;
@@ -38,6 +41,51 @@ class REveTableViewInfo;
 class REveViewContext;
 } // namespace Experimental
 } // namespace ROOT
+
+/** \class DelphesCollection7
+ *
+ *  Collection of the objects of one branch. Its checkbox in the tree of the
+ *  web interface shows or hides the branch in all views.
+ */
+
+class DelphesCollection7: public ROOT::Experimental::REveDataCollection
+{
+public:
+  DelphesCollection7(const std::string &name = "", std::function<void(bool)> onToggle = nullptr) :
+    REveDataCollection(name), onToggle_(onToggle) {}
+
+  // tree checkbox (SetRnrChildren) and editor (SetRnrSelf)
+  Bool_t SetRnrSelf(Bool_t rnr) override { return setShown(rnr); }
+  Bool_t SetRnrChildren(Bool_t rnr) override { return setShown(rnr); }
+  Bool_t SetRnrState(Bool_t rnr) override { return setShown(rnr); }
+  // update the checkbox only
+  void SetShown(Bool_t rnr);
+
+private:
+  Bool_t setShown(Bool_t rnr);
+  std::function<void(bool)> onToggle_; //!
+};
+
+/** \class DelphesCollectionItem7
+ *
+ *  One object of a collection, in the tree of the web interface: its
+ *  checkbox shows or hides the object in all views, and clicking on it
+ *  selects the object.
+ */
+
+class DelphesCollectionItem7: public ROOT::Experimental::REveElement
+{
+public:
+  DelphesCollectionItem7(const std::string &name = "", const std::string &title = "", std::function<void(bool)> onToggle = nullptr) :
+    REveElement(name, title), onToggle_(onToggle) {}
+
+  Bool_t SetRnrSelf(Bool_t rnr) override;
+  // update the checkbox only
+  void SetShown(Bool_t rnr);
+
+private:
+  std::function<void(bool)> onToggle_; //!
+};
 
 /** \class DelphesParticleTable7
  *
@@ -65,9 +113,12 @@ private:
   struct Entry
   {
     DelphesBranchBase7 *branch;
-    ROOT::Experimental::REveDataCollection *collection;
+    DelphesCollection7 *collection;
     ROOT::Experimental::REveTableProxyBuilder *builder;
+    std::vector<DelphesCollectionItem7 *> items; // tree entries, one per object (nullptr if not drawn)
   };
+
+  void setBranchShown(const Entry &entry, bool shown);
 
   void defineColumns();
   void fillCollection(Entry &entry);

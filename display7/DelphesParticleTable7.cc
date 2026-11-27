@@ -19,6 +19,7 @@
 #include <algorithm>
 
 #include "TClass.h"
+#include "TLorentzVector.h"
 #include "TClonesArray.h"
 #include "TString.h"
 
@@ -84,6 +85,40 @@ void withReplicas(REveElement *el, F f)
 
 //------------------------------------------------------------------------------
 
+// The flags are set directly: the REveElement setters call the virtual
+// ones, which would come back here.
+void DelphesCollection7::SetShown(Bool_t rnr)
+{
+  if(fRnrSelf == rnr && fRnrChildren == rnr) return;
+  fRnrSelf = fRnrChildren = rnr;
+  StampVisibility();
+}
+
+Bool_t DelphesCollection7::setShown(Bool_t rnr)
+{
+  Bool_t changed = (fRnrSelf != rnr || fRnrChildren != rnr);
+  SetShown(rnr);
+  if(onToggle_) onToggle_(rnr);
+  return changed;
+}
+
+void DelphesCollectionItem7::SetShown(Bool_t rnr)
+{
+  if(fRnrSelf == rnr) return;
+  fRnrSelf = rnr;
+  StampVisibility();
+}
+
+Bool_t DelphesCollectionItem7::SetRnrSelf(Bool_t rnr)
+{
+  Bool_t changed = (fRnrSelf != rnr);
+  SetShown(rnr);
+  if(onToggle_) onToggle_(rnr);
+  return changed;
+}
+
+//------------------------------------------------------------------------------
+
 DelphesParticleTable7::DelphesParticleTable7(REveManager *eveMng, const std::vector<DelphesBranchBase7 *> &branches) :
   eveMng_(eveMng), viewContext_(new REveViewContext()), tableInfo_(new REveTableViewInfo()),
   collectionScene_(nullptr), tableScene_(nullptr)
@@ -104,8 +139,13 @@ DelphesParticleTable7::DelphesParticleTable7(REveManager *eveMng, const std::vec
     TString type = branch->GetType();
     if(type == "Tower" || tableInfo_->RefTableEntries(type.Data()).empty()) continue;
 
-    auto *collection = new REveDataCollection(branch->GetName());
+    size_t index = entries_.size();
+    auto *collection = new DelphesCollection7(branch->GetName(),
+      [this, index](bool shown) { setBranchShown(entries_[index], shown); });
     collection->SetItemClass(TClass::GetClass(type));
+    // start in the state of the branch (generator-level ones are hidden)
+    Bool_t shown = branch->GetElement()->GetRnrSelf() && branch->GetElement()->GetRnrChildren();
+    collection->SetShown(shown);
     collection->SetMainColor(branch->GetColor());
     if(type == "GenParticle") collection->SetFilterExpr("i.Status == 1"); // the drawn ones
     collectionScene_->AddElement(collection);
@@ -122,7 +162,7 @@ DelphesParticleTable7::DelphesParticleTable7(REveManager *eveMng, const std::vec
     for(size_t c = 0; c < std::min<size_t>(columns.size(), 4); ++c)
       collection->GetItemList()->AddTooltipExpression(columns[c].fName, columns[c].fExpression);
 
-    entries_.push_back({branch, collection, builder});
+    entries_.push_back({branch, collection, builder, {}});
   }
 
   for(size_t i = 0; i < entries_.size(); ++i)
@@ -230,8 +270,11 @@ void DelphesParticleTable7::LoadEvent()
 
 void DelphesParticleTable7::fillCollection(Entry &entry)
 {
-  REveDataCollection *collection = entry.collection;
+  DelphesCollection7 *collection = entry.collection;
   collection->ClearItems();
+  for(auto *item : entry.items)
+    if(item) item->Destroy();
+  entry.items.assign(entry.branch->GetBranch() ? entry.branch->GetBranch()->GetEntriesFast() : 0, nullptr);
   TClonesArray *branch = entry.branch->GetBranch();
   Int_t n = branch ? branch->GetEntriesFast() : 0;
   collection->ReserveItems(n);
@@ -239,8 +282,21 @@ void DelphesParticleTable7::fillCollection(Entry &entry)
   for(Int_t i = 0; i < n; ++i)
   {
     collection->AddItem(branch->At(i), Form("%s %d", collection->GetCName(), i), "");
-    if(REveElement *el = entry.branch->GetItemElement(i))
-      withReplicas(el, [&](REveElement *e) { elementToItem_[e->GetElementId()] = {items, i}; });
+    REveElement *el = entry.branch->GetItemElement(i);
+    if(!el) continue;
+    withReplicas(el, [&](REveElement *e) { elementToItem_[e->GetElementId()] = {items, i}; });
+
+    // the object in the tree, named after the drawn element ("jet", "pi+", ...)
+    TString kind = el->GetName();
+    if(kind.Index(" [") != kNPOS) kind.Remove(kind.Index(" ["));
+    TLorentzVector v = DelphesBranchBase7::Vector(branch->At(i));
+    TString name = TString(entry.branch->GetType()) == "MissingET" ?
+      Form("%s: %.1f GeV, \u03c6 %.2f", kind.Data(), v.Pt(), v.Phi()) :
+      Form("%s %d: pT %.1f GeV, \u03b7 %.2f, \u03c6 %.2f", kind.Data(), i, v.Pt(), v.Eta(), v.Phi());
+    auto *item = new DelphesCollectionItem7(name.Data(), el->GetTitle(), [items, i](bool shown) { items->SetItemVisible(i, shown); });
+    collection->AddElement(item);
+    elementToItem_[item->GetElementId()] = {items, i};
+    entry.items[i] = item;
   }
   collection->ApplyFilter();
 }
@@ -273,5 +329,12 @@ void DelphesParticleTable7::itemsChanged(const Entry &entry, const std::vector<i
         e->SetRnrSelf(item->GetRnrSelf());
         e->SetMainColor(item->GetMainColor());
       });
+    if(i < (int)entry.items.size() && entry.items[i]) entry.items[i]->SetShown(item->GetRnrSelf());
   }
+}
+
+void DelphesParticleTable7::setBranchShown(const Entry &entry, bool shown)
+{
+  // the branch in all views; the next events are projected in the same state
+  withReplicas(entry.branch->GetElement(), [&](REveElement *e) { e->SetRnrSelfChildren(shown, shown); });
 }

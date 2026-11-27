@@ -25,6 +25,16 @@ delphesDisplay7->NextEvent();
 delphesDisplay7->PreviousEvent();
 ```
 
+### Showing and hiding objects
+
+In the tree on the left, "Collections" (under "Scenes") has one entry per
+branch: its checkbox shows or hides the branch in all views. Generated
+particles, generator-level jets and missing ET start hidden. Each branch
+lists its objects ("jet 0: pT 149.0 GeV, η -1.48, φ 2.20", ...), with a
+checkbox for each one; hovering an entry highlights the object in the views.
+The first entry of each branch ("JetItems", ...) is the item editor of EVE7,
+which can also change the colour of each object.
+
 ### Particle list
 
 The "Table" view lists the objects of each branch (choose the branch in the
@@ -75,6 +85,11 @@ opened.
   (boolean) shapes of `Delphes3DGeometry`. The volumes are axially symmetric,
   so their R-Z cross-sections are computed by casting radial rays through the
   TGeo shapes, and drawn as filled polygons (Rho-Z) and rings (R-Phi).
+- The collections (`DelphesCollection7`) and their per-object entries
+  (`DelphesCollectionItem7`) turn the checkboxes of the tree into the
+  visibility of the drawn elements and of their projections. The entries are
+  destroyed with `Destroy()` at each event: `RemoveElement()` reports the
+  parent's id as removed, which breaks the web client.
 - The particle list uses `REveDataCollection` and `REveTableProxyBuilder`,
   one collection per branch, pointing to the objects of the current entry. A
   selection deviator maps picked objects to (collection, row), and the rows

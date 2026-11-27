@@ -28,6 +28,7 @@
 #include "display7/DelphesBranchElement7.h"
 #include "display7/DelphesCaloData7.h"
 #include "display7/DelphesEventDisplay7.h"
+#include "display7/DelphesParticleTable7.h"
 
 #ifdef __CINT__
 
@@ -43,5 +44,7 @@
 #pragma link C++ class DelphesBranchElement7<ROOT::Experimental::REveTrackList>;
 #pragma link C++ class DelphesEventNavigator7;
 #pragma link C++ class DelphesEventDisplay7;
+#pragma link C++ class DelphesCollection7;
+#pragma link C++ class DelphesCollectionItem7;
 
 #endif

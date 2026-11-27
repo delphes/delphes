@@ -62,6 +62,8 @@ public:
   // the four-vectors of the objects of a Delphes branch, whatever its class
   // (only final-state particles for GenParticle)
   static std::vector<TLorentzVector> Vectors(TClonesArray *branch);
+  // the four-vector of one object of a Delphes branch
+  static TLorentzVector Vector(TObject *object);
   std::vector<TLorentzVector> GetVectors() const { return Vectors(branch_); }
 
   TClonesArray *GetBranch() const { return branch_; }

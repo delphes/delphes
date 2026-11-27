@@ -482,7 +482,8 @@ void DelphesEventDisplay7::warmUpClasses()
         &typeid(REveCalo3D), &typeid(REveCalo2D),
         &typeid(REveGeoShape), &typeid(REveGeoShapeProjected),
         &typeid(REveDataCollection), &typeid(REveDataItemList), &typeid(REveDataTable),
-        &typeid(REveDataColumn), &typeid(REveTableViewInfo)})
+        &typeid(REveDataColumn), &typeid(REveTableViewInfo),
+        &typeid(DelphesCollection7), &typeid(DelphesCollectionItem7)})
   {
     TClass::GetClass(*type);
   }
