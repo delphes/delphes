@@ -148,6 +148,8 @@ function applyStyle(obj, role, hex) {
     axis.fLabelColor = axis.fTitleColor = colors.addColor('rgb(60, 64, 72)');
     axis.fAxisColor = gStyle.fFrameLineColor;
   }
+  if (role === 'all' && obj.fYaxis) obj.fYaxis.fTitleColor = obj.fYaxis.fLabelColor = dark;
+  if (role === 'event' && obj.fYaxis) obj.fYaxis.fTitleColor = obj.fYaxis.fLabelColor = black;
 }
 
 let drawing = Promise.resolve();
@@ -247,14 +249,17 @@ async function drawPlots(plots, hex) {
     const p = plots[i], cell = grid.children[i], dom = cell.querySelector('.draw');
     cell.querySelector('h2').textContent = p.title;
     cleanup(dom);
+    // the event drawn over the sample gets its own axis, on the right
+    const secondary = p.objects.length > 1 && p.objects.some(o => o.role === 'event');
+    gStyle.fPadRightMargin = secondary ? 0.13 : 0.04;
     for (let k = 0; k < p.objects.length; ++k) {
       const o = p.objects[k], obj = parse(o.json);
       applyStyle(obj, o.role, hex);
       let opt = o.role === 'event' ? 'P' : (o.role === 'marker' ? '' : 'hist');
       if (k === 0)
-        opt += ';tickx;ticky;gridy' + (p.logx ? ';logx' : '') + (p.logy ? ';logy' : '');
+        opt += ';tickx;gridy' + (secondary ? '' : ';ticky') + (p.logx ? ';logx' : '') + (p.logy ? ';logy' : '');
       else
-        opt = 'same;' + opt;
+        opt = 'same;' + opt + (o.role === 'event' ? ';Y+' : '');
       await draw(dom, obj, opt);
     }
   }

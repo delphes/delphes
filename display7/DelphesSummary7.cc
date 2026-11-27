@@ -453,7 +453,7 @@ std::string DelphesSummary7::plotsJson(const Collection &c)
         if(met && s > 0) continue; // a single object per event
         auto *h = (TH1D *)sample[s]->Clone();
         h->Scale(scale);
-        prepare(h, xtitles[v], "objects / event");
+        prepare(h, xtitles[v], "sample: objects / event");
         drawn.emplace_back(roles[s], h);
       }
     }
@@ -464,36 +464,40 @@ std::string DelphesSummary7::plotsJson(const Collection &c)
       double values[3] = {vec.Pt(), vec.Pt() > 0. ? vec.Eta() : 0., vec.Phi()};
       hEvent->Fill(values[v]);
     }
-    prepare(hEvent, xtitles[v], haveSample ? "objects / event" : "objects");
+    // with the sample, the event has its own (right) axis: the scales differ
+    prepare(hEvent, xtitles[v], haveSample ? "this event: objects" : "objects");
     drawn.emplace_back("event", hEvent);
 
-    // common range: the filled bins of all histograms, with some headroom
-    double ymax = 0., ymin = 1e300;
+    // x range: the filled bins of all histograms; y range: per axis, with some headroom
     int first = hEvent->GetNbinsX(), last = 1;
     for(auto &d : drawn)
       for(int b = 1; b <= d.second->GetNbinsX(); ++b)
-      {
-        double y = d.second->GetBinContent(b);
-        if(y <= 0.) continue;
-        ymax = std::max(ymax, y);
-        ymin = std::min(ymin, y);
-        first = std::min(first, b);
-        last = std::max(last, b);
-      }
-    TH1D *frame = drawn.front().second;
-    if(ymax > 0.)
+        if(d.second->GetBinContent(b) > 0.)
+        {
+          first = std::min(first, b);
+          last = std::max(last, b);
+        }
+    auto setYRange = [v](const std::vector<TH1D *> &hists) {
+      double ymax = 0., ymin = 1e300;
+      for(auto *h : hists)
+        for(int b = 1; b <= h->GetNbinsX(); ++b)
+        {
+          double y = h->GetBinContent(b);
+          if(y <= 0.) continue;
+          ymax = std::max(ymax, y);
+          ymin = std::min(ymin, y);
+        }
+      if(ymax <= 0.) return;
+      hists.front()->SetMaximum(v == 0 ? ymax * 5. : ymax * 1.25);
+      hists.front()->SetMinimum(v == 0 ? ymin * 0.3 : 0.);
+    };
+    std::vector<TH1D *> leftAxis, rightAxis;
+    for(auto &d : drawn) (haveSample && d.second == hEvent ? rightAxis : leftAxis).push_back(d.second);
+    setYRange(leftAxis);
+    if(!rightAxis.empty()) setYRange(rightAxis);
+    for(TH1D *frame : {leftAxis.front(), hEvent})
     {
-      if(v == 0)
-      {
-        frame->SetMaximum(ymax * 5.);
-        frame->SetMinimum(ymin * 0.3);
-        frame->GetXaxis()->SetRange(std::max(1, first - 1), std::min(frame->GetNbinsX(), last + 1));
-      }
-      else
-      {
-        frame->SetMaximum(ymax * 1.25);
-        frame->SetMinimum(0.);
-      }
+      if(v == 0) frame->GetXaxis()->SetRange(std::max(1, first - 1), std::min(frame->GetNbinsX(), last + 1));
       if(v == 1)
       {
         double eta = std::max(std::fabs(frame->GetXaxis()->GetBinLowEdge(first)), std::fabs(frame->GetXaxis()->GetBinUpEdge(last)));

@@ -38,7 +38,8 @@ Hovering an object in a view shows the first columns as a tooltip.
 The "Summary" button opens a second page with, for each branch, the
 multiplicity, pT, eta and phi of the objects of the current event. "Fill from
 sample" reads all events and adds the sample distributions (all, leading and
-subleading objects, per event) for comparison. The page also navigates
+subleading objects, per event) for comparison; the current event then has
+its own axis, on the right. The page also navigates
 through the events (buttons, event number, left/right arrow keys).
 
 ```
