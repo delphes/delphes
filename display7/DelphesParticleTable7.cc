@@ -291,8 +291,8 @@ void DelphesParticleTable7::fillCollection(Entry &entry)
     if(kind.Index(" [") != kNPOS) kind.Remove(kind.Index(" ["));
     TLorentzVector v = DelphesBranchBase7::Vector(branch->At(i));
     TString name = TString(entry.branch->GetType()) == "MissingET" ?
-      Form("%s: %.1f GeV, \u03c6 %.2f", kind.Data(), v.Pt(), v.Phi()) :
-      Form("%s %d: pT %.1f GeV, \u03b7 %.2f, \u03c6 %.2f", kind.Data(), i, v.Pt(), v.Eta(), v.Phi());
+      Form("%s: %.1f GeV, phi %.2f", kind.Data(), v.Pt(), v.Phi()) :
+      Form("%s %d: pT %.1f GeV, eta %.2f, phi %.2f", kind.Data(), i, v.Pt(), v.Eta(), v.Phi());
     auto *item = new DelphesCollectionItem7(name.Data(), el->GetTitle(), [items, i](bool shown) { items->SetItemVisible(i, shown); });
     collection->AddElement(item);
     elementToItem_[item->GetElementId()] = {items, i};

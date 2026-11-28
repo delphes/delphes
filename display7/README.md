@@ -29,7 +29,7 @@ delphesDisplay7->PreviousEvent();
 
 The tree on the left shows "Collections", with one entry per branch: its checkbox shows or hides the branch in all views. Generated
 particles, generator-level jets and missing ET start hidden. Each branch
-lists its objects ("jet 0: pT 149.0 GeV, η -1.48, φ 2.20", ...), with a
+lists its objects ("jet 0: pT 149.0 GeV, eta -1.48, phi 2.20", ...), with a
 checkbox for each one; hovering an entry highlights the object in the views.
 The first entry of each branch ("JetItems", ...) is the item editor of EVE7,
 which can also change the colour of each object. Expanded branches stay
