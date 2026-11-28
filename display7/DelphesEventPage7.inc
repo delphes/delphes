@@ -8,6 +8,9 @@ R"DELPHESPAGE(<!DOCTYPE html>
 html { height: 100%; }
 body { min-height: 100%; margin: 0; overflow: hidden; }
 #EveDiv { position: absolute; left: 0; top: 0; bottom: 0; right: 0; padding: 1; }
+/* the table cells of EVE7 (eve.css) are black or light gray in any theme */
+html.delphesDark .eveTableCellFiltered { color: #fafafa; }
+html.delphesDark .eveTableCellUnfiltered { color: #8c8c8c; }
 </style>
 </head>
 <body>
@@ -162,6 +165,7 @@ function customizeTheme(Main, ToggleButton) {
   const store = dark => { try { localStorage.setItem(key, dark ? '1' : '0'); } catch (e) {} };
   const applyTheme = dark => {
     const theme = dark ? 'sap_fiori_3_dark' : 'sap_fiori_3';
+    document.documentElement.classList.toggle('delphesDark', dark);
     sap.ui.require(['sap/ui/core/Theming'], Theming => Theming.setTheme(theme), () => sap.ui.getCore().applyTheme(theme));
   };
 
