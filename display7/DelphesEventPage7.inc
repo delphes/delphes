@@ -32,7 +32,8 @@ body { min-height: 100%; margin: 0; overflow: hidden; }
 // - screenshots: the "Screenshot" button of the toolbar saves the open views
 //   (3D, RPhi, RhoZ, Lego) as PNG files in a zip archive, and a camera button
 //   saves a maximized view as a PNG file. The names contain the sample, the
-//   event and the time.
+//   event and the time;
+// - Help > Contact points to the Delphes support (GitHub issue tracker).
 
 import { connectWebWindow } from 'jsroot/webwindow';
 import { initEVE } from 'rootui5sys/eve7/eve.mjs';
@@ -347,6 +348,34 @@ function customizeScreenshots(Main, Button) {
   };
 }
 
+// --- help menu ---
+
+const kIssues = 'https://github.com/delphes/delphes/issues';
+
+function customizeHelp(Main, Dialog, FormattedText, Button) {
+  const proto = Main.prototype;
+  // Contact: the support of Delphes goes through its GitHub issue tracker
+  proto.showHelp = function() {
+    const dialog = new Dialog({
+      title: 'Delphes support', contentWidth: '32rem',
+      content: new FormattedText({
+        width: '100%',
+        htmlText: '<p>Questions, bug reports and suggestions about Delphes, including this event display, ' +
+          'go to the Delphes issue tracker on GitHub, followed by the Delphes core team ' +
+          '(CP3, Universit&eacute; catholique de Louvain):</p>' +
+          `<p><a href="${kIssues}" target="_blank">${kIssues}</a></p>` +
+          '<p>Please mention the versions of Delphes and ROOT, the detector card and, if possible, ' +
+          'how to reproduce the problem.</p>'
+      }).addStyleClass('sapUiSmallMargin'),
+      beginButton: new Button({ text: 'Open the issue tracker', type: 'Emphasized',
+                                press: () => { window.open(kIssues, '_blank'); dialog.close(); } }),
+      endButton: new Button({ text: 'Close', press: () => dialog.close() }),
+      afterClose: () => dialog.destroy()
+    });
+    dialog.open();
+  };
+}
+
 initEVE().then(() => connectWebWindow({
   ui5: true,
   openui5libs: 'sap.ui.core'
@@ -365,14 +394,16 @@ initEVE().then(() => connectWebWindow({
   .then(() => require(['rootui5/eve7/controller/Summary.controller', 'rootui5/eve7/controller/Main.controller',
                        'rootui5/eve7/controller/Lego.controller',
                        'rootui5/eve7/lib/EveManager',
-                       'sap/ui/layout/Splitter', 'sap/ui/layout/SplitterLayoutData', 'sap/m/ToggleButton', 'sap/m/Button']))
-  .then(([Summary, Main, Lego, EveManager, Splitter, SplitterLayoutData, ToggleButton, Button]) => {
+                       'sap/ui/layout/Splitter', 'sap/ui/layout/SplitterLayoutData', 'sap/m/ToggleButton', 'sap/m/Button',
+                       'sap/m/Dialog', 'sap/m/FormattedText']))
+  .then(([Summary, Main, Lego, EveManager, Splitter, SplitterLayoutData, ToggleButton, Button, Dialog, FormattedText]) => {
     customizeManager(EveManager);
     customizeTree(Summary);
     customizeLayout(Main, Splitter, SplitterLayoutData);
     customizeLego(Lego);
     customizeTheme(Main, ToggleButton);
     customizeScreenshots(Main, Button);
+    customizeHelp(Main, Dialog, FormattedText, Button);
   })
   .catch(err => console.error('Delphes: web interface not customized:', err))
   .then(() => require(['sap/ui/core/ComponentContainer']))

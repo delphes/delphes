@@ -62,6 +62,11 @@ button that saves it as a PNG file. The file names contain the sample, the
 event and the time, e.g. `delphes_output_event12_20261128-171825_RPhi.png`.
 They go to the download folder of the browser.
 
+### Help
+
+Help > Contact shows how to reach the Delphes support: the issue tracker on
+GitHub, https://github.com/delphes/delphes/issues.
+
 ### Summary page
 
 The "Summary" button opens a second page with, for each branch, the
