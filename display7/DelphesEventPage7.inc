@@ -14,10 +14,12 @@ body { min-height: 100%; margin: 0; overflow: hidden; }
 <div id="EveDiv"></div>
 </body>
 <script type="module">
-// The standard EVE7 page (ui5/eve7/index.html), with a customized tree panel
-// on the left: it only shows the "Collections" scene (the branches and their
-// objects) instead of the whole EVE world, and keeps the expanded branches
-// expanded when a new event is loaded.
+// The standard EVE7 page (ui5/eve7/index.html), with a customized left panel:
+// - the tree only shows the "Collections" scene (the branches and their
+//   objects) instead of the whole EVE world, and keeps the expanded branches
+//   expanded when a new event is loaded;
+// - the "Table" view (particle list) is placed below the tree, which leaves
+//   the main area and the right column to the graphical views.
 
 import { connectWebWindow } from 'jsroot/webwindow';
 import { initEVE } from 'rootui5sys/eve7/eve.mjs';
@@ -72,6 +74,42 @@ function customizeTree(Summary) {
   };
 }
 
+function customizeLayout(Main, Splitter, SplitterLayoutData) {
+  const proto = Main.prototype;
+
+  // left panel, before the first rendering: a vertical splitter holding the tree
+  const onInit = proto.onInit;
+  proto.onInit = function() {
+    onInit.apply(this, arguments);
+    const primary = this.primarySplitter;
+    const summary = this.byId('Summary');
+    const left = new Splitter({ orientation: 'Vertical', height: '100%' });
+    left.setLayoutData(summary.getLayoutData().clone());
+    primary.removeContentArea(summary);
+    summary.setLayoutData(new SplitterLayoutData({ size: 'auto' }));
+    left.addContentArea(summary);
+    primary.insertContentArea(left, 0);
+    this.leftSplitter = left;
+  };
+
+  // the table goes below the tree
+  const makeEveViewController = proto.makeEveViewController;
+  proto.makeEveViewController = function(elem) {
+    if (elem.fName !== 'Table' || !elem.fRnrSelf || !this.leftSplitter) return makeEveViewController.call(this, elem);
+    // create the view without placing it in the main area
+    elem.fRnrSelf = false;
+    try { makeEveViewController.call(this, elem); } finally { elem.fRnrSelf = true; }
+    const view = elem.ca;
+    if (!view) return;
+    // its swap and close buttons only work in the main area
+    const content = view.byId('tbar').getContent();
+    for (let k = 2; k < content.length; ++k) content[k].setVisible(false);
+    this.leftSplitter.getContentAreas()[0].setLayoutData(new SplitterLayoutData({ size: '45%' }));
+    view.setLayoutData(new SplitterLayoutData({ size: 'auto' }));
+    this.leftSplitter.addContentArea(view);
+  };
+}
+
 initEVE().then(() => connectWebWindow({
   ui5: true,
   openui5libs: 'sap.ui.core'
@@ -80,16 +118,20 @@ initEVE().then(() => connectWebWindow({
   const single = urlParams.get('Single');
   const manifest = (single && single.length >= 0) ? 'rootui5sys/eve7/manifest-mini.json' : true;
 
-  // load the libraries of the EVE7 component, then its tree controller
+  // load the libraries of the EVE7 component, then its controllers
   // (to customize it before the component creates its views)
   const require = modules => new Promise((resolve, reject) => sap.ui.require(modules, (...m) => resolve(m), reject));
   // (no fetch(): it fails with the rootscheme:// URLs of the Qt6 browser)
   require(['sap/ui/core/Lib', 'sap/ui/core/Manifest']).then(([Lib, Manifest]) =>
     Manifest.load({ manifestUrl: sap.ui.require.toUrl('rootui5/eve7/manifest.json'), async: true }).then(m =>
       Promise.all(Object.keys(m.getEntry('/sap.ui5/dependencies/libs')).map(name => Lib.load({ name })))))
-  .then(() => require(['rootui5/eve7/controller/Summary.controller']))
-  .then(([Summary]) => customizeTree(Summary))
-  .catch(err => console.error('Delphes: tree panel not customized:', err))
+  .then(() => require(['rootui5/eve7/controller/Summary.controller', 'rootui5/eve7/controller/Main.controller',
+                       'sap/ui/layout/Splitter', 'sap/ui/layout/SplitterLayoutData']))
+  .then(([Summary, Main, Splitter, SplitterLayoutData]) => {
+    customizeTree(Summary);
+    customizeLayout(Main, Splitter, SplitterLayoutData);
+  })
+  .catch(err => console.error('Delphes: left panel not customized:', err))
   .then(() => require(['sap/ui/core/ComponentContainer']))
   .then(([ComponentContainer]) => {
     new ComponentContainer({

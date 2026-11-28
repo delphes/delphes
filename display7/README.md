@@ -37,8 +37,9 @@ expanded when another event is loaded.
 
 ### Particle list
 
-The "Table" view lists the objects of each branch (choose the branch in the
-drop-down list). Selecting a row highlights the object in all views, and
+The "Table" view, below the tree on the left, lists the objects of each
+branch (choose the branch in the drop-down list); its button shows it in the
+whole window. Selecting a row highlights the object in all views, and
 picking an object in a view selects its row. "Edit Collection Columns" adds
 columns from C++ expressions on the object `i`, e.g. `i.BTag` for a jet.
 Hovering an object in a view shows the first columns as a tooltip.
@@ -90,12 +91,15 @@ opened.
   visibility of the drawn elements and of their projections. The entries are
   destroyed with `Destroy()` at each event: `RemoveElement()` reports the
   parent's id as removed, which breaks the web client.
-- The web interface is the standard EVE7 page with a customized tree panel
+- The web interface is the standard EVE7 page with a customized left panel
   (`DelphesEventPage7.inc`, set as the default page of the EVE window): before
   the views are created, it loads the libraries of the EVE7 UI5 component and
-  patches its `Summary` controller to show the "Collections" scene only (the
-  rest of the EVE world is not used) and to restore the expanded branches
-  after each rebuild. If the patch fails, the standard tree is shown.
+  patches its controllers. `Summary` shows the "Collections" scene only (the
+  rest of the EVE world is not used) and restores the expanded branches after
+  each rebuild; `Main` puts the tree in a vertical splitter and the "Table"
+  view below it, leaving the main area and the right column to the graphical
+  views. If the patch fails, the standard layout is shown. The page avoids
+  `fetch()`, which fails with the `rootscheme://` URLs of the Qt6 browser.
 - The particle list uses `REveDataCollection` and `REveTableProxyBuilder`,
   one collection per branch, pointing to the objects of the current entry. A
   selection deviator maps picked objects to (collection, row), and the rows
