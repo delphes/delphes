@@ -83,9 +83,10 @@ initEVE().then(() => connectWebWindow({
   // load the libraries of the EVE7 component, then its tree controller
   // (to customize it before the component creates its views)
   const require = modules => new Promise((resolve, reject) => sap.ui.require(modules, (...m) => resolve(m), reject));
-  require(['sap/ui/core/Lib']).then(([Lib]) =>
-    fetch(sap.ui.require.toUrl('rootui5/eve7/manifest.json')).then(r => r.json()).then(m =>
-      Promise.all(Object.keys(m['sap.ui5'].dependencies.libs).map(name => Lib.load({ name })))))
+  // (no fetch(): it fails with the rootscheme:// URLs of the Qt6 browser)
+  require(['sap/ui/core/Lib', 'sap/ui/core/Manifest']).then(([Lib, Manifest]) =>
+    Manifest.load({ manifestUrl: sap.ui.require.toUrl('rootui5/eve7/manifest.json'), async: true }).then(m =>
+      Promise.all(Object.keys(m.getEntry('/sap.ui5/dependencies/libs')).map(name => Lib.load({ name })))))
   .then(() => require(['rootui5/eve7/controller/Summary.controller']))
   .then(([Summary]) => customizeTree(Summary))
   .catch(err => console.error('Delphes: tree panel not customized:', err))
