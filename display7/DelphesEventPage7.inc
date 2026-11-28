@@ -19,8 +19,7 @@ body { min-height: 100%; margin: 0; overflow: hidden; }
 //   objects) instead of the whole EVE world, and keeps the expanded branches
 //   expanded when a new event is loaded;
 // - the "Table" view (particle list) is placed below the tree, which leaves
-//   the main area and the right column to the graphical views; the "Views"
-//   menu button of the toolbar is hidden;
+//   the main area and the right column to the graphical views;
 // - the "Lego" view (calorimeter eta-phi map) is drawn anew at each update:
 //   JSROOT.redraw matches the primitives of a canvas by position, which
 //   drops objects when their number changes from one event to the next;
@@ -99,8 +98,6 @@ function customizeLayout(Main, Splitter, SplitterLayoutData) {
     left.addContentArea(summary);
     primary.insertContentArea(left, 0);
     this.leftSplitter = left;
-    // the "Views" menu button (kept, hidden: EVE7 still fills its menu)
-    this.byId('menuViewId')?.getParent()?.setVisible(false);
   };
 
   // the table goes below the tree
