@@ -57,6 +57,7 @@
 #include <ROOT/REveTrackProjected.hxx>
 #include <ROOT/REveTrans.hxx>
 #include <ROOT/REveViewer.hxx>
+#include <ROOT/RWebWindow.hxx>
 
 #include "display/Delphes3DGeometry.h"
 #include "display7/DelphesBranchElement7.h"
@@ -69,6 +70,14 @@
 #include "external/ExRootAnalysis/ExRootTreeReader.h"
 
 using namespace ROOT::Experimental;
+
+namespace
+{
+// page of the web interface (see DelphesEventPage7.inc)
+const char *kEventPage =
+#include "display7/DelphesEventPage7.inc"
+  ;
+} // namespace
 
 //------------------------------------------------------------------------------
 // 2D cross-sections of the detector volumes
@@ -410,6 +419,8 @@ DelphesEventDisplay7::DelphesEventDisplay7(const char *configFile, const char *i
 {
   // initialize the application
   eveMng_ = REveManager::Create();
+  // the standard page, with a tree panel restricted to the collections
+  eveMng_->GetWebWindow()->SetDefaultPage(kEventPage);
 
   // open the input file
   std::cout << "** Opening Delphes data file " << inputFile << std::endl;
