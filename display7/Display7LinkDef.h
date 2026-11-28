@@ -43,6 +43,7 @@
 #pragma link C++ class DelphesBranchElement7<ROOT::Experimental::REveCompound>;
 #pragma link C++ class DelphesBranchElement7<ROOT::Experimental::REveTrackList>;
 #pragma link C++ class DelphesEventNavigator7;
+#pragma link C++ class DelphesToggle7;
 #pragma link C++ class DelphesEventDisplay7;
 #pragma link C++ class DelphesCollection7;
 #pragma link C++ class DelphesCollectionItem7;

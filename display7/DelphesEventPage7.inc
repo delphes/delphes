@@ -16,8 +16,9 @@ body { min-height: 100%; margin: 0; overflow: hidden; }
 <script type="module">
 // The standard EVE7 page (ui5/eve7/index.html), with a customized left panel:
 // - the tree only shows the "Collections" scene (the branches and their
-//   objects) instead of the whole EVE world, and keeps the expanded branches
-//   expanded when a new event is loaded;
+//   objects) and the detector volumes ("Detector" scene) instead of the whole
+//   EVE world, and keeps the expanded branches expanded when a new event is
+//   loaded;
 // - the "Table" view (particle list) is placed below the tree, which leaves
 //   the main area and the right column to the graphical views;
 // - the "Lego" view (calorimeter eta-phi map) is drawn anew at each update:
@@ -32,10 +33,10 @@ body { min-height: 100%; margin: 0; overflow: hidden; }
 import { connectWebWindow } from 'jsroot/webwindow';
 import { initEVE } from 'rootui5sys/eve7/eve.mjs';
 
-function findCollections(elements) {
+function findScene(elements, name) {
   for (const el of elements || []) {
-    if (el.fName == 'Collections' && el._typename && el._typename.indexOf('REveScene') >= 0) return el;
-    const found = findCollections(el.childs);
+    if (el.fName == name && el._typename && el._typename.indexOf('REveScene') >= 0) return el;
+    const found = findScene(el.childs, name);
     if (found) return found;
   }
   return null;
@@ -46,11 +47,13 @@ function customizeTree(Summary) {
 
   const createModel = proto.createModel;
   proto.createModel = function() {
-    const scene = findCollections(this.mgr.childs);
-    if (!scene) return createModel.call(this);
+    const collections = findScene(this.mgr.childs, 'Collections');
+    if (!collections) return createModel.call(this);
+    // the detector volumes, next to the collections
+    const detector = findScene(this.mgr.childs, 'Detector')?.childs?.[0];
     this.summaryElements = {};
     this.expandLevel = 1;
-    return this.createSummaryModel([], [scene], '/');
+    return this.createSummaryModel([], detector ? [collections, detector] : [collections], '/');
   };
 
   const endChanges = proto.endChanges;

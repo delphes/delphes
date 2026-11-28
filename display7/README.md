@@ -35,6 +35,10 @@ The first entry of each branch ("JetItems", ...) is the item editor of EVE7,
 which can also change the colour of each object. Expanded branches stay
 expanded when another event is loaded.
 
+Below the collections, "Detector" lists the detector volumes (tracker, ECAL
+and HCAL barrel and endcaps, muon system, ...): their checkboxes show or
+hide each volume, or the whole detector, in the 3D, R-Phi and Rho-Z views.
+
 ### Particle list
 
 The "Table" view, below the tree on the left, lists the objects of each
@@ -107,8 +111,8 @@ opened.
 - The web interface is the standard EVE7 page with a customized left panel
   (`DelphesEventPage7.inc`, set as the default page of the EVE window): before
   the views are created, it loads the libraries of the EVE7 UI5 component and
-  patches its controllers. `Summary` shows the "Collections" scene only (the
-  rest of the EVE world is not used) and restores the expanded branches after
+  patches its controllers. `Summary` shows the "Collections" scene and the
+  "Detector" element only (the rest of the EVE world is not used) and restores the expanded branches after
   each rebuild; `Main` puts the tree in a vertical splitter and the "Table"
   view below it, leaving the main area and the right column to the graphical
   views. `Lego` draws its canvas anew at each update (`JSROOT.redraw`
@@ -129,6 +133,9 @@ opened.
   mouse events; the `notooltip` option disables the tooltips of the whole
   canvas. The page avoids
   `fetch()`, which fails with the `rootscheme://` URLs of the Qt6 browser.
+- The detector list ("Detector" scene) is made of `DelphesToggle7` elements,
+  whose checkboxes call the display: each volume (the nodes sharing a TGeo
+  volume) controls its 3D shape and its 2D cross-sections.
 - The particle list uses `REveDataCollection` and `REveTableProxyBuilder`,
   one collection per branch, pointing to the objects of the current entry. A
   selection deviator maps picked objects to (collection, row), and the rows

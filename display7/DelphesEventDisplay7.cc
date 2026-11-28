@@ -430,6 +430,7 @@ DelphesEventDisplay7::DelphesEventDisplay7(const char *configFile, const char *i
   legoGrid_(new TList),
   legoObjects_(new TList),
   darkMode_(false),
+  detectorControl_(nullptr),
   table_(nullptr),
   summary_(nullptr)
 {
@@ -465,6 +466,7 @@ DelphesEventDisplay7::DelphesEventDisplay7(const char *configFile, const char *i
 
   // the views: 3D (default viewer), R-Phi, Rho-Z and Lego
   buildViews();
+  buildDetectorList();
 
   // the calorimeter: 3D towers in the event scene, projected with the rest of the event
   if(caloBranch_)
@@ -511,7 +513,7 @@ void DelphesEventDisplay7::warmUpClasses()
         &typeid(REveGeoShape), &typeid(REveGeoShapeProjected),
         &typeid(REveDataCollection), &typeid(REveDataItemList), &typeid(REveDataTable),
         &typeid(REveDataColumn), &typeid(REveTableViewInfo),
-        &typeid(DelphesCollection7), &typeid(DelphesCollectionItem7),
+        &typeid(DelphesCollection7), &typeid(DelphesCollectionItem7), &typeid(DelphesToggle7),
         &typeid(TCanvas), &typeid(TH2F), &typeid(TH2Poly), &typeid(TH2PolyBin), &typeid(TGraph),
         &typeid(TLatex), &typeid(TLegend), &typeid(TLegendEntry), &typeid(TList)})
   {
@@ -602,6 +604,7 @@ void DelphesEventDisplay7::buildGeometry(Delphes3DGeometry &det3D)
     shape->SetMainTransparency(volume->GetTransparency());
     shape->SetPickable(kFALSE); // hovering and clicking should reach the event data
     geometry->AddElement(shape);
+    nodeVolume_[node->GetName()] = volume->GetName();
   }
   eveMng_->GetGlobalScene()->AddElement(geometry);
 }
@@ -659,6 +662,60 @@ void DelphesEventDisplay7::buildViews()
     if(rmax > 0. && !TString(node->GetName()).Contains("endcap"))
       addRing(rphiGeom, node->GetName(), rmin < 1e-3 * rmax ? 0. : rmin, rmax, color, transparency);
   }
+}
+
+//------------------------------------------------------------------------------
+
+Bool_t DelphesToggle7::setShown(Bool_t rnr)
+{
+  // (REveElement::SetRnrSelfChildren calls the virtual setters)
+  if(rnr == fRnrSelf && rnr == fRnrChildren) return kFALSE;
+  fRnrSelf = fRnrChildren = rnr;
+  StampVisibility();
+  if(onToggle_) onToggle_();
+  return kTRUE;
+}
+
+// The detector volumes in the tree of the web interface ("Detector" scene,
+// next to the collections): one checkbox per volume (the nodes sharing a
+// volume, e.g. the two endcaps, together), and one for the whole detector.
+void DelphesEventDisplay7::buildDetectorList()
+{
+  auto *scene = eveMng_->SpawnNewScene("Detector", "Detector volumes");
+  detectorControl_ = new DelphesToggle7("Detector", "Detector volumes", [this]() { updateDetector(); });
+  scene->AddElement(detectorControl_);
+
+  std::map<std::string, size_t> index; // volume name -> volumes_
+  auto collect = [&](REveElement *holder) {
+    for(REveElement *el : holder->RefChildren())
+    {
+      TString node = el->GetName();
+      if(node.EndsWith(" outline")) node.Remove(node.Length() - 8);
+      auto itNode = nodeVolume_.find(node.Data());
+      if(itNode == nodeVolume_.end()) continue;
+      auto it = index.find(itNode->second);
+      if(it == index.end())
+      {
+        TString label = itNode->second;
+        label.ReplaceAll("_", " ");
+        auto *control = new DelphesToggle7(label.Data(), itNode->second, [this]() { updateDetector(); });
+        detectorControl_->AddElement(control);
+        it = index.emplace(itNode->second, volumes_.size()).first;
+        volumes_.push_back({control, {}});
+      }
+      volumes_[it->second].elements.push_back(el);
+    }
+  };
+  // 3D shapes first, so that the volumes are listed in the order of the detector
+  for(REveScene *geomScene : {eveMng_->GetGlobalScene(), rphiGeomScene_, rhozGeomScene_})
+    for(REveElement *holder : geomScene->RefChildren()) collect(holder);
+}
+
+void DelphesEventDisplay7::updateDetector()
+{
+  bool all = detectorControl_->IsShown();
+  for(Volume &volume : volumes_)
+    for(REveElement *el : volume.elements) el->SetRnrSelf(all && volume.control->IsShown());
 }
 
 //------------------------------------------------------------------------------

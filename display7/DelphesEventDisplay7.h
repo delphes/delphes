@@ -19,7 +19,9 @@
 #ifndef DelphesEventDisplay7_h
 #define DelphesEventDisplay7_h
 
+#include <functional>
 #include <map>
+#include <string>
 #include <vector>
 
 #include "Rtypes.h"
@@ -76,6 +78,29 @@ private:
   DelphesEventDisplay7 *display_;
 };
 
+/** \class DelphesToggle7
+ *
+ *  Element of the tree of the web interface whose checkbox calls a function
+ *  (e.g. to show or hide a detector volume in all views).
+ */
+
+class DelphesToggle7: public ROOT::Experimental::REveElement
+{
+public:
+  DelphesToggle7(const std::string &name = "", const std::string &title = "", std::function<void()> onToggle = nullptr) :
+    REveElement(name, title), onToggle_(onToggle) {}
+
+  // checkbox of a leaf (SetRnrSelf) or of an element with children (SetRnrChildren)
+  Bool_t SetRnrSelf(Bool_t rnr) override { return setShown(rnr); }
+  Bool_t SetRnrChildren(Bool_t rnr) override { return setShown(rnr); }
+  Bool_t SetRnrState(Bool_t rnr) override { return setShown(rnr); }
+  bool IsShown() const { return fRnrSelf; }
+
+private:
+  Bool_t setShown(Bool_t rnr);
+  std::function<void()> onToggle_; //!
+};
+
 /** \class DelphesEventDisplay7
  *
  *  Delphes event display based on the web-based ROOT EVE7 framework.
@@ -117,6 +142,8 @@ private:
   void readConfig(const char *configFile);
   void buildGeometry(Delphes3DGeometry &det3D);
   void buildViews();
+  void buildDetectorList();
+  void updateDetector();
   void buildLego(DelphesCaloData7 *calo);
   void readCaloGrid(ExRootConfReader *confReader, const TString &towerInput);
   void loadEvent();
@@ -154,6 +181,17 @@ private:
   std::vector<Double_t> legoEta_;
   std::vector<std::vector<Double_t>> legoPhi_;
   bool darkMode_;
+
+  // detector volumes in the tree of the web interface: the checkbox of each
+  // volume, and the elements drawing it (3D shapes, 2D cross-sections)
+  struct Volume
+  {
+    DelphesToggle7 *control;
+    std::vector<ROOT::Experimental::REveElement *> elements;
+  };
+  std::vector<Volume> volumes_;
+  DelphesToggle7 *detectorControl_;
+  std::map<std::string, std::string> nodeVolume_; // node -> volume name
   // jet radius of each jet branch (0 if unknown)
   std::map<const DelphesBranchBase7 *, Double_t> jetRadius_;
 
