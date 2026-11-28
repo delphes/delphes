@@ -19,6 +19,7 @@
 #ifndef DelphesEventDisplay7_h
 #define DelphesEventDisplay7_h
 
+#include <atomic>
 #include <functional>
 #include <map>
 #include <string>
@@ -33,6 +34,7 @@ class TCanvas;
 class TChain;
 class TH2F;
 class TList;
+class TTimer;
 class TString;
 class ExRootConfReader;
 class Delphes3DGeometry;
@@ -143,6 +145,9 @@ public:
   void SetDarkMode(bool dark);
   bool GetDarkMode() const { return darkMode_; }
 
+  // stop the application (from any thread; done in the main thread)
+  void RequestQuit() { quitRequested_ = true; }
+
 private:
   void readConfig(const char *configFile);
   void buildGeometry(Delphes3DGeometry &det3D);
@@ -186,6 +191,10 @@ private:
   std::vector<Double_t> legoEta_;
   std::vector<std::vector<Double_t>> legoPhi_;
   bool darkMode_;
+
+  // "Quit" from the web interface, handled by a timer in the main thread
+  std::atomic<bool> quitRequested_;
+  TTimer *quitTimer_;
 
   // detector volumes in the tree of the web interface: the checkbox of each
   // volume, and the elements drawing it (3D shapes, 2D cross-sections)

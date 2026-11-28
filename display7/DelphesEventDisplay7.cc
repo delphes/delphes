@@ -26,6 +26,7 @@
 #include <typeinfo>
 #include <vector>
 
+#include "TApplication.h"
 #include "TAxis.h"
 #include "TBase64.h"
 #include "TBufferJSON.h"
@@ -49,6 +50,7 @@
 #include "TLegendEntry.h"
 #include "TList.h"
 #include "TSystem.h"
+#include "TTimer.h"
 #include "TVector2.h"
 
 #include <ROOT/REveCalo.hxx>
@@ -386,8 +388,44 @@ void DelphesEventNavigator7::SetDarkMode(bool dark)
 
 void DelphesEventNavigator7::QuitRoot()
 {
-  REveManager::QuitRoot();
+  // REveManager::QuitRoot passes the termination to the main thread in a way
+  // that does not work in all cases (e.g. the Qt6 window of a program)
+  display_->RequestQuit();
 }
+
+namespace
+{
+// timer in the main thread, terminating the application when asked to
+class DelphesQuitTimer: public TTimer
+{
+public:
+  DelphesQuitTimer(std::atomic<bool> &request) : TTimer(200, kTRUE), request_(request) {}
+  Bool_t Notify() override
+  {
+    if(terminating_)
+    {
+      // still running: the end of the event loop was cancelled (with the Qt6
+      // display, gSystem->ProcessEvents resets it)
+      gSystem->Exit(0);
+    }
+    else if(request_.exchange(false))
+    {
+      std::cout << "** Quit" << std::endl;
+      terminating_ = true;
+      if(gApplication)
+        gApplication->Terminate(0);
+      else
+        gSystem->Exit(0);
+    }
+    Reset();
+    return kTRUE;
+  }
+
+private:
+  std::atomic<bool> &request_;
+  bool terminating_ = false;
+};
+} // namespace
 
 //------------------------------------------------------------------------------
 // DelphesEventDisplay7
@@ -431,6 +469,8 @@ DelphesEventDisplay7::DelphesEventDisplay7(const char *configFile, const char *i
   legoGrid_(new TList),
   legoObjects_(new TList),
   darkMode_(false),
+  quitRequested_(false),
+  quitTimer_(nullptr),
   detectorControl_(nullptr),
   table_(nullptr),
   summary_(nullptr)
@@ -499,6 +539,9 @@ DelphesEventDisplay7::DelphesEventDisplay7(const char *configFile, const char *i
   // these threads (small stacks): build them all now, in the main thread.
   warmUpClasses();
 
+  quitTimer_ = new DelphesQuitTimer(quitRequested_);
+  quitTimer_->TurnOn();
+
   // start the web server and open the browser
   eveMng_->Show();
 }
@@ -540,6 +583,7 @@ void DelphesEventDisplay7::warmUpClasses()
 DelphesEventDisplay7::~DelphesEventDisplay7()
 {
   // the EVE elements are owned by the EVE manager
+  delete quitTimer_;
   delete summary_;
   delete table_;
   if(legoCanvas_) legoCanvas_->GetListOfPrimitives()->Clear();
