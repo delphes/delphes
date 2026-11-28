@@ -72,6 +72,13 @@ public:
   // fill the sample distributions now (main thread, blocking)
   void FillSample();
 
+  // dark background of the page (any thread)
+  void SetDarkMode(bool dark)
+  {
+    darkMode_ = dark;
+    darkChanged_ = true;
+  }
+
 private:
   struct Histograms
   {
@@ -109,6 +116,7 @@ private:
   std::mutex eventMutex_;
   Long64_t event_, entries_;
   std::atomic<bool> eventChanged_, showRequested_;
+  std::atomic<bool> darkMode_{false}, darkChanged_{false};
 
   // sample, read with its own reader
   std::string inputFile_;

@@ -44,6 +44,12 @@ picking an object in a view selects its row. "Edit Collection Columns" adds
 columns from C++ expressions on the object `i`, e.g. `i.BTag` for a jet.
 Hovering an object in a view shows the first columns as a tooltip.
 
+### Dark mode
+
+The "Dark" button in the toolbar switches the interface to a dark theme,
+with a black background in the 3D, R-Phi and Rho-Z views, a dark calorimeter
+view and a dark summary page. The browser remembers the choice.
+
 ### Summary page
 
 The "Summary" button opens a second page with, for each branch, the
@@ -107,8 +113,14 @@ opened.
   view below it, leaving the main area and the right column to the graphical
   views. `Lego` draws its canvas anew at each update (`JSROOT.redraw`
   matches the primitives of a canvas by position, which drops objects when
-  their number changes), and gets a "Back" button when maximized. If the
-  patch fails, the standard layout is shown.
+  their number changes), and gets a "Back" button when maximized. The page
+  also adds the "Dark" button: it switches the UI5 theme (`sap_fiori_3` or
+  `sap_fiori_3_dark`) and calls `DelphesEventNavigator7::SetDarkMode`, which
+  sets the black background of the GL viewers, redraws the calorimeter view
+  in dark colours and sends the mode to the summary page. EVE7 calls
+  `updateViewerAttributes` on the controllers of a changed viewer, which the
+  Lego controller lacks: the error stopped the other updates, so the page
+  skips such controllers. If the patch fails, the standard layout is shown.
 - In the calorimeter view, everything below the legend is drawn inside the
   JSROOT frame, which handles the tooltips: the grid, the boxes and the
   tooltip cells are `TH2Poly` bins (grid and boxes with zero content and the

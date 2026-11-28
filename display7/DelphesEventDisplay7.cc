@@ -378,6 +378,11 @@ void DelphesEventNavigator7::ShowSummary()
   display_->ShowSummary();
 }
 
+void DelphesEventNavigator7::SetDarkMode(bool dark)
+{
+  display_->SetDarkMode(dark);
+}
+
 void DelphesEventNavigator7::QuitRoot()
 {
   REveManager::QuitRoot();
@@ -424,6 +429,7 @@ DelphesEventDisplay7::DelphesEventDisplay7(const char *configFile, const char *i
   legoFrame_(nullptr),
   legoGrid_(new TList),
   legoObjects_(new TList),
+  darkMode_(false),
   table_(nullptr),
   summary_(nullptr)
 {
@@ -551,6 +557,19 @@ void DelphesEventDisplay7::ShowSummary()
 void DelphesEventDisplay7::FillSummary()
 {
   summary_->FillSample();
+}
+
+void DelphesEventDisplay7::SetDarkMode(bool dark)
+{
+  darkMode_ = dark;
+  // the GL viewers (the "Lego" and "Table" viewers are pages of their own)
+  for(REveElement *el : eveMng_->GetViewers()->RefChildren())
+  {
+    auto *viewer = dynamic_cast<REveViewer *>(el);
+    if(viewer && el->GetName() != "Lego" && el->GetName() != "Table") viewer->SetBlackBackground(dark);
+  }
+  fillLego();
+  if(summary_) summary_->SetDarkMode(dark);
 }
 
 //------------------------------------------------------------------------------
@@ -751,9 +770,11 @@ void DelphesEventDisplay7::buildLego(DelphesCaloData7 *calo)
 
 namespace
 {
-// colours of the event objects, readable on a white background
-Color_t legoColor(Color_t color)
+// colours of the event objects, readable on a white background (on a black
+// one, the colours of the 3D view are fine)
+Color_t legoColor(Color_t color, bool dark)
 {
+  if(dark) return color;
   switch(color)
   {
   case kYellow: return kOrange - 3;
@@ -781,6 +802,23 @@ void DelphesEventDisplay7::fillLego()
   auto draw = [this](TObject *obj, Option_t *option) { legoCanvas_->Add(obj, option, kFALSE); };
   legoObjects_->Delete();
   auto own = [this](TObject *obj) { legoObjects_->Add(obj); return obj; };
+
+  // colours of the background, axes, grid and calorimeters
+  const Color_t ink = darkMode_ ? kWhite : kBlack;
+  const Color_t ecalColor = darkMode_ ? kRed - 4 : kRed;
+  const Color_t hcalColor = darkMode_ ? kAzure + 7 : kBlue;
+  legoCanvas_->SetFillColor(darkMode_ ? kBlack : kWhite);
+  legoCanvas_->SetFrameFillColor(darkMode_ ? kBlack : kWhite);
+  legoCanvas_->SetFrameLineColor(ink);
+  for(TAxis *axis : {legoFrame_->GetXaxis(), legoFrame_->GetYaxis()})
+  {
+    axis->SetAxisColor(ink);
+    axis->SetLabelColor(ink);
+    axis->SetTitleColor(ink);
+  }
+  for(TObject *grid : *legoGrid_)
+    for(TObject *bin : *static_cast<TH2Poly *>(grid)->GetBins())
+      static_cast<TGraph *>(static_cast<TH2PolyBin *>(bin)->GetPolygon())->SetLineColor(darkMode_ ? kGray + 3 : 18); // dark or light grey
 
   draw(legoFrame_, "axis");
   for(TObject *grid : *legoGrid_) draw(grid, "same L0");
@@ -821,8 +859,8 @@ void DelphesEventDisplay7::fillLego()
       Double_t eta = 0.5 * (legoEta_[cell.first.first] + legoEta_[cell.first.first + 1]);
       const std::vector<Double_t> &phiEdges = legoPhi_[cell.first.first];
       Double_t phi = 0.5 * (phiEdges[cell.first.second] + phiEdges[cell.first.second + 1]);
-      if(cell.second.first > 0.) boxes.push_back({maxSize * std::sqrt(cell.second.first / maxEnergy), eta, phi, kRed});
-      if(cell.second.second > 0.) boxes.push_back({maxSize * std::sqrt(cell.second.second / maxEnergy), eta, phi, kBlue});
+      if(cell.second.first > 0.) boxes.push_back({maxSize * std::sqrt(cell.second.first / maxEnergy), eta, phi, ecalColor});
+      if(cell.second.second > 0.) boxes.push_back({maxSize * std::sqrt(cell.second.second / maxEnergy), eta, phi, hcalColor});
     }
     std::stable_sort(boxes.begin(), boxes.end(), [](const Box &a, const Box &b) { return a.size > b.size; });
     // The boxes are the bins of a polygon histogram, drawn inside the frame
@@ -871,6 +909,7 @@ void DelphesEventDisplay7::fillLego()
   legend->SetFillStyle(0);
   legend->SetTextFont(43);
   legend->SetTextSize(11);
+  legend->SetTextColor(ink);
   auto addEntry = [legend](const char *label, const char *option, Color_t color, Style_t lineStyle = 1) {
     TLegendEntry *entry = legend->AddEntry((TObject *)nullptr, label, option);
     entry->SetFillColor(color);
@@ -879,8 +918,8 @@ void DelphesEventDisplay7::fillLego()
     entry->SetLineStyle(lineStyle);
     entry->SetLineWidth(2);
   };
-  addEntry("ECAL", "f", kRed);
-  addEntry("HCAL", "f", kBlue);
+  addEntry("ECAL", "f", ecalColor);
+  addEntry("HCAL", "f", hcalColor);
 
   // jets: circles of the jet radius, wrapped in phi and clipped in eta
   // missing ET: a line at its phi
@@ -888,7 +927,7 @@ void DelphesEventDisplay7::fillLego()
   {
     TString type = branch->GetType();
     if((type != "Jet" && type != "MissingET") || !branch->GetElement()->GetRnrSelf()) continue;
-    Color_t color = legoColor(branch->GetColor());
+    Color_t color = legoColor(branch->GetColor(), darkMode_);
     TClonesArray *objects = branch->GetBranch();
     if(type == "Jet")
     {

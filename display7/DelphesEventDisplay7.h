@@ -69,6 +69,7 @@ public:
   void FirstEvent();
   void LastEvent();
   void ShowSummary();
+  void SetDarkMode(bool dark);
   void QuitRoot();
 
 private:
@@ -106,6 +107,11 @@ public:
   // summary page: distributions of the event and of the sample
   void ShowSummary(); // opens it (from any thread)
   void FillSummary(); // reads the whole sample now (main thread)
+
+  // dark background in the views and the summary page (the web interface
+  // switches its own theme; the caller holds the change guard)
+  void SetDarkMode(bool dark);
+  bool GetDarkMode() const { return darkMode_; }
 
 private:
   void readConfig(const char *configFile);
@@ -147,6 +153,7 @@ private:
   // grid: eta edges, and the phi edges of each eta bin
   std::vector<Double_t> legoEta_;
   std::vector<std::vector<Double_t>> legoPhi_;
+  bool darkMode_;
   // jet radius of each jet branch (0 if unknown)
   std::map<const DelphesBranchBase7 *, Double_t> jetRadius_;
 

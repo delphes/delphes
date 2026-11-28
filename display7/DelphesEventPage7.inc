@@ -23,7 +23,11 @@ body { min-height: 100%; margin: 0; overflow: hidden; }
 // - the "Lego" view (calorimeter eta-phi map) is drawn anew at each update:
 //   JSROOT.redraw matches the primitives of a canvas by position, which
 //   drops objects when their number changes from one event to the next;
-//   maximized, it gets a "Back" button like the other views.
+//   maximized, it gets a "Back" button like the other views;
+// - a "Dark" toggle button in the toolbar switches the UI5 theme and asks the
+//   display for dark views (DelphesEventNavigator7::SetDarkMode); the choice
+//   is remembered by the browser. A failing viewer update (e.g. a controller
+//   without updateViewerAttributes) no longer stops the other ones.
 
 import { connectWebWindow } from 'jsroot/webwindow';
 import { initEVE } from 'rootui5sys/eve7/eve.mjs';
@@ -138,6 +142,63 @@ function customizeLego(Lego) {
   };
 }
 
+function customizeTheme(Main, ToggleButton) {
+  const key = 'delphes-display7-dark';
+  const stored = () => {
+    try {
+      const value = localStorage.getItem(key);
+      return value === null ? null : value === '1';
+    } catch (e) { return null; }
+  };
+  const store = dark => { try { localStorage.setItem(key, dark ? '1' : '0'); } catch (e) {} };
+  const applyTheme = dark => {
+    const theme = dark ? 'sap_fiori_3_dark' : 'sap_fiori_3';
+    sap.ui.require(['sap/ui/core/Theming'], Theming => Theming.setTheme(theme), () => sap.ui.getCore().applyTheme(theme));
+  };
+
+  const proto = Main.prototype;
+  const onEveManagerInit = proto.onEveManagerInit;
+  proto.onEveManagerInit = function() {
+    onEveManagerInit.apply(this, arguments);
+    if (this.delphesDarkButton) return;
+    const nav = (this.mgr.commands || []).find(c => c.elementclass === 'DelphesEventNavigator7');
+    if (!nav) return;
+    // state of the server (a new page) or the choice of the user (a new session)
+    const server = this.mgr.FindViewers().some(v => v.BlackBg);
+    const dark = stored() ?? server;
+    const setDark = (on, toServer) => {
+      applyTheme(on);
+      store(on);
+      button.setPressed(on);
+      if (toServer) this.mgr.SendMIR(`SetDarkMode(${on})`, nav.elementid, nav.elementclass);
+    };
+    const button = new ToggleButton({
+      icon: 'sap-icon://palette', text: 'Dark', tooltip: 'Dark mode', type: 'Transparent', pressed: dark,
+      press: event => setDark(event.getSource().getPressed(), true)
+    });
+    this.byId('otb1').insertContentRight(button, 0);
+    this.delphesDarkButton = button;
+    setDark(dark, dark !== server);
+  };
+}
+
+function customizeManager(EveManager) {
+  const proto = EveManager.prototype;
+  const update = proto.UT_EveViewerUpdate;
+  proto.UT_EveViewerUpdate = function(el) {
+    if (el.hasOwnProperty('pendInstance') || !el.changeBit) return update.call(this, el);
+    for (const ctrl of this.controllers) {
+      if (ctrl.eveViewerId === undefined || ctrl.eveViewerId != el.fElementId || typeof ctrl.updateViewerAttributes !== 'function')
+        continue;
+      try {
+        ctrl.updateViewerAttributes();
+      } catch (err) {
+        console.error('Delphes: update of viewer', el.fName, 'failed:', err);
+      }
+    }
+  };
+}
+
 initEVE().then(() => connectWebWindow({
   ui5: true,
   openui5libs: 'sap.ui.core'
@@ -155,11 +216,14 @@ initEVE().then(() => connectWebWindow({
       Promise.all(Object.keys(m.getEntry('/sap.ui5/dependencies/libs')).map(name => Lib.load({ name })))))
   .then(() => require(['rootui5/eve7/controller/Summary.controller', 'rootui5/eve7/controller/Main.controller',
                        'rootui5/eve7/controller/Lego.controller',
-                       'sap/ui/layout/Splitter', 'sap/ui/layout/SplitterLayoutData']))
-  .then(([Summary, Main, Lego, Splitter, SplitterLayoutData]) => {
+                       'rootui5/eve7/lib/EveManager',
+                       'sap/ui/layout/Splitter', 'sap/ui/layout/SplitterLayoutData', 'sap/m/ToggleButton']))
+  .then(([Summary, Main, Lego, EveManager, Splitter, SplitterLayoutData, ToggleButton]) => {
+    customizeManager(EveManager);
     customizeTree(Summary);
     customizeLayout(Main, Splitter, SplitterLayoutData);
     customizeLego(Lego);
+    customizeTheme(Main, ToggleButton);
   })
   .catch(err => console.error('Delphes: web interface not customized:', err))
   .then(() => require(['sap/ui/core/ComponentContainer']))

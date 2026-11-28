@@ -225,6 +225,11 @@ void DelphesSummary7::poll()
     }
   }
 
+  if(darkChanged_.exchange(false))
+  {
+    for(auto &conn : selected_) window_->Send(conn.first, darkMode_ ? "DARK:1" : "DARK:0");
+  }
+
   if(eventChanged_.exchange(false))
   {
     for(auto &conn : selected_)
@@ -240,6 +245,7 @@ void DelphesSummary7::processMessage(unsigned connid, const std::string &message
   if(message == "READY")
   {
     selected_[connid] = collections_.empty() ? "" : collections_.front().name;
+    window_->Send(connid, darkMode_ ? "DARK:1" : "DARK:0");
     sendInit(connid);
     sendEvent(connid);
   }

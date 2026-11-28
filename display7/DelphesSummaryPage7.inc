@@ -9,6 +9,13 @@ R"DELPHESPAGE(<!DOCTYPE html>
   :root {
     --bg: #f4f5f7; --panel: #ffffff; --text: #1f2430; --muted: #6b7280;
     --border: #e2e5ea; --accent: #0a6ed1; --accent-soft: #e8f1fb; --coll: #0a6ed1;
+    --ink: #111111; --track: #e5e7eb;
+  }
+  /* dark mode, set by the display (DARK message) */
+  :root[data-theme="dark"] {
+    --bg: #12171c; --panel: #1d232a; --text: #e3e6ea; --muted: #99a3ae;
+    --border: #323a44; --accent: #4db1ff; --accent-soft: #1d3347;
+    --ink: #eeeeee; --track: #323a44; color-scheme: dark;
   }
   * { box-sizing: border-box; }
   html, body { height: 100%; margin: 0; }
@@ -35,9 +42,10 @@ R"DELPHESPAGE(<!DOCTYPE html>
   input[type=number] {
     font: inherit; width: 84px; padding: 4px 6px; min-height: 30px; text-align: right;
     border: 1px solid var(--border); border-radius: 6px; font-variant-numeric: tabular-nums;
+    background: var(--panel); color: var(--text);
   }
   .muted { color: var(--muted); font-variant-numeric: tabular-nums; }
-  .bar { width: 140px; height: 6px; border-radius: 3px; background: #e5e7eb; overflow: hidden; }
+  .bar { width: 140px; height: 6px; border-radius: 3px; background: var(--track); overflow: hidden; }
   .bar > div { height: 100%; width: 0; background: var(--accent); transition: width .2s; }
   #chips { display: flex; flex-wrap: wrap; gap: 8px; padding: 12px 16px 6px; }
   .chip {
@@ -55,8 +63,8 @@ R"DELPHESPAGE(<!DOCTYPE html>
   .sw.fill { background: color-mix(in srgb, var(--coll) 35%, transparent); border-top: 2px solid var(--coll); }
   .sw.line { border-top: 2px solid var(--coll); height: 0; }
   .sw.dash { border-top: 2px dashed var(--coll); height: 0; }
-  .sw.dot { width: 8px; height: 8px; border-radius: 50%; background: #111; }
-  .sw.mark { width: 2px; height: 12px; background: #111; }
+  .sw.dot { width: 8px; height: 8px; border-radius: 50%; background: var(--ink); }
+  .sw.mark { width: 2px; height: 12px; background: var(--ink); }
   main {
     position: relative; flex: 1; min-height: 0; margin: 0 16px 16px;
     background: var(--panel); border: 1px solid var(--border); border-radius: 10px;
@@ -114,30 +122,41 @@ gStyle.fPadLeftMargin = 0.14;
 gStyle.fPadRightMargin = 0.04;
 gStyle.fPadTopMargin = 0.05;
 gStyle.fPadBottomMargin = 0.16;
-gStyle.fGridColor = colors.addColor('rgb(220, 223, 228)');
-gStyle.fFrameLineColor = colors.addColor('rgb(150, 155, 165)');
+
+// colours of the plots, light or dark
+let dark = false;
+function setTheme(on) {
+  dark = on;
+  document.documentElement.dataset.theme = on ? 'dark' : 'light';
+  const panel = colors.addColor(on ? 'rgb(29, 35, 42)' : 'rgb(255, 255, 255)');
+  gStyle.fCanvasColor = gStyle.fPadColor = gStyle.fFrameFillColor = panel;
+  gStyle.fGridColor = colors.addColor(on ? 'rgb(55, 62, 72)' : 'rgb(220, 223, 228)');
+  gStyle.fFrameLineColor = colors.addColor(on ? 'rgb(110, 118, 130)' : 'rgb(150, 155, 165)');
+}
+setTheme(false);
 
 function rgba(hex, alpha) {
   const n = parseInt(hex.slice(1), 16);
   return `rgba(${n >> 16 & 255}, ${n >> 8 & 255}, ${n & 255}, ${alpha})`;
 }
 function darker(hex) {
-  const n = parseInt(hex.slice(1), 16), f = c => Math.round(c * 0.7);
+  // (lighter on a dark background)
+  const n = parseInt(hex.slice(1), 16), f = c => Math.round(dark ? c + (255 - c) * 0.4 : c * 0.7);
   return `rgb(${f(n >> 16 & 255)}, ${f(n >> 8 & 255)}, ${f(n & 255)})`;
 }
 
 // look of each kind of object, from the collection colour
 function applyStyle(obj, role, hex) {
-  const main = colors.addColor(rgba(hex, 1)), dark = colors.addColor(darker(hex));
-  const black = 1;
+  const main = colors.addColor(rgba(hex, 1)), shade = colors.addColor(darker(hex));
+  const black = dark ? colors.addColor('rgb(238, 238, 238)') : 1;
   obj.fLineWidth = 2;
   switch (role) {
     case 'all':
       obj.fLineColor = main; obj.fFillColor = colors.addColor(rgba(hex, 0.28)); obj.fFillStyle = 1001; break;
     case 'leading':
-      obj.fLineColor = dark; obj.fFillStyle = 0; break;
+      obj.fLineColor = shade; obj.fFillStyle = 0; break;
     case 'subleading':
-      obj.fLineColor = dark; obj.fLineStyle = 2; obj.fFillStyle = 0; break;
+      obj.fLineColor = shade; obj.fLineStyle = 2; obj.fFillStyle = 0; break;
     case 'event':
       obj.fLineColor = black; obj.fMarkerColor = black; obj.fMarkerStyle = 20; obj.fMarkerSize = 1.1; break;
     case 'marker':
@@ -145,14 +164,14 @@ function applyStyle(obj, role, hex) {
   }
   for (const axis of [obj.fXaxis, obj.fYaxis]) {
     if (!axis) continue;
-    axis.fLabelColor = axis.fTitleColor = colors.addColor('rgb(60, 64, 72)');
+    axis.fLabelColor = axis.fTitleColor = colors.addColor(dark ? 'rgb(200, 205, 212)' : 'rgb(60, 64, 72)');
     axis.fAxisColor = gStyle.fFrameLineColor;
   }
-  if (role === 'all' && obj.fYaxis) obj.fYaxis.fTitleColor = obj.fYaxis.fLabelColor = dark;
+  if (role === 'all' && obj.fYaxis) obj.fYaxis.fTitleColor = obj.fYaxis.fLabelColor = shade;
   if (role === 'event' && obj.fYaxis) obj.fYaxis.fTitleColor = obj.fYaxis.fLabelColor = black;
 }
 
-let drawing = Promise.resolve();
+let drawing = Promise.resolve(), lastPlots = null, lastHex = null;
 
 const $ = id => document.getElementById(id);
 let handle = null, collections = [], selected = null, entries = 0, current = 0, sampleDone = false;
@@ -226,8 +245,16 @@ function showPlot(data) {
   if (data.slice(0, nl) !== selected) return;
   const plots = JSON.parse(data.slice(nl + 1)).plots;
   const hex = collections.find(c => c.name === selected)?.color || '#0a6ed1';
+  lastPlots = plots;
+  lastHex = hex;
   // draw one update after the other
   drawing = drawing.then(() => drawPlots(plots, hex)).catch(e => console.error(e));
+}
+
+function showTheme(on) {
+  if (on === dark) return;
+  setTheme(on);
+  if (lastPlots) drawing = drawing.then(() => drawPlots(lastPlots, lastHex)).catch(e => console.error(e));
 }
 
 async function drawPlots(plots, hex) {
@@ -291,6 +318,7 @@ connectWebWindow({
       else if (kind === 'EVENT') showEvent(JSON.parse(data));
       else if (kind === 'PROGRESS') showProgress(JSON.parse(data));
       else if (kind === 'PLOT') showPlot(data);
+      else if (kind === 'DARK') showTheme(data === '1');
     },
     onWebsocketClosed() { handle = null; setMessage('Disconnected from ROOT'); }
   }
