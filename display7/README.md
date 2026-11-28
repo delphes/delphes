@@ -111,7 +111,8 @@ opened.
   rest of the EVE world is not used) and restores the expanded branches after
   each rebuild; `Main` puts the tree in a vertical splitter and the "Table"
   view below it, leaving the main area and the right column to the graphical
-  views. `Lego` draws its canvas anew at each update (`JSROOT.redraw`
+  views, and hides the "Views" menu button (only useful to reopen a closed
+  view). `Lego` draws its canvas anew at each update (`JSROOT.redraw`
   matches the primitives of a canvas by position, which drops objects when
   their number changes), and gets a "Back" button when maximized. The page
   also adds the "Dark" button: it switches the UI5 theme (`sap_fiori_3` or
