@@ -41,14 +41,13 @@
 #include "TGeoVolume.h"
 #include "TGeoXtru.h"
 #include "TMath.h"
-#include "TBox.h"
+#include "TGraph.h"
 #include "TH2F.h"
+#include "TH2Poly.h"
 #include "TLatex.h"
 #include "TLegend.h"
 #include "TLegendEntry.h"
-#include "TLine.h"
 #include "TList.h"
-#include "TPolyLine.h"
 #include "TVector2.h"
 
 #include <ROOT/REveCalo.hxx>
@@ -507,7 +506,7 @@ void DelphesEventDisplay7::warmUpClasses()
         &typeid(REveDataCollection), &typeid(REveDataItemList), &typeid(REveDataTable),
         &typeid(REveDataColumn), &typeid(REveTableViewInfo),
         &typeid(DelphesCollection7), &typeid(DelphesCollectionItem7),
-        &typeid(TCanvas), &typeid(TH2F), &typeid(TBox), &typeid(TLine), &typeid(TPolyLine),
+        &typeid(TCanvas), &typeid(TH2F), &typeid(TH2Poly), &typeid(TH2PolyBin), &typeid(TGraph),
         &typeid(TLatex), &typeid(TLegend), &typeid(TLegendEntry), &typeid(TList)})
   {
     TClass::GetClass(*type);
@@ -685,11 +684,18 @@ void DelphesEventDisplay7::buildLego(DelphesCaloData7 *calo)
 
   // grid outlines: one line zigzagging along the eta edges (its horizontal
   // parts are on the frame), and one along the phi edges of each region with
-  // the same phi binning (its vertical parts are on eta edges)
-  auto addPolyLine = [this](std::vector<Double_t> &x, std::vector<Double_t> &y) {
-    auto *line = new TPolyLine(x.size(), x.data(), y.data());
-    line->SetLineColor(18); // light grey
-    legoGrid_->Add(line);
+  // the same phi binning (its vertical parts are on eta edges). They are the
+  // bins of a polygon histogram drawn with lines inside the frame, below the
+  // event (primitives above the frame would catch the mouse events of the
+  // tooltips); the polygons are closed along grid lines.
+  auto *grid = new TH2Poly("Calorimeter grid", "", legoEta_.front(), legoEta_.back(), -TMath::Pi(), TMath::Pi());
+  grid->SetDirectory(nullptr);
+  grid->SetStats(kFALSE);
+  auto addPolygon = [grid](std::vector<Double_t> &x, std::vector<Double_t> &y) {
+    auto *polygon = new TGraph(x.size(), x.data(), y.data());
+    polygon->SetLineColor(18); // light grey
+    polygon->SetFillStyle(0);
+    grid->AddBin(polygon);
   };
   std::vector<Double_t> x, y;
   for(size_t i = 0; i < legoEta_.size(); ++i)
@@ -698,7 +704,12 @@ void DelphesEventDisplay7::buildLego(DelphesCaloData7 *calo)
     x.insert(x.end(), {legoEta_[i], legoEta_[i]});
     y.insert(y.end(), {from, -from});
   }
-  addPolyLine(x, y);
+  if(y.back() > 0.)
+  {
+    x.push_back(x.back());
+    y.push_back(-TMath::Pi());
+  }
+  addPolygon(x, y);
   for(size_t first = 0; first < legoPhi_.size();)
   {
     size_t last = first;
@@ -712,9 +723,15 @@ void DelphesEventDisplay7::buildLego(DelphesCaloData7 *calo)
       x.insert(x.end(), {from, to});
       y.insert(y.end(), {legoPhi_[first][j], legoPhi_[first][j]});
     }
-    if(!x.empty()) addPolyLine(x, y);
+    if(!x.empty())
+    {
+      x.push_back(x.back());
+      y.push_back(y.front());
+      addPolygon(x, y);
+    }
     first = last + 1;
   }
+  legoGrid_->Add(grid);
 
   // canvas without graphics, only used to produce the JSON
   legoCanvas_ = new TCanvas(kFALSE);
@@ -766,7 +783,7 @@ void DelphesEventDisplay7::fillLego()
   auto own = [this](TObject *obj) { legoObjects_->Add(obj); return obj; };
 
   draw(legoFrame_, "axis");
-  for(TObject *line : *legoGrid_) draw(line, "");
+  for(TObject *grid : *legoGrid_) draw(grid, "same L0");
 
   // energy in each cell of the grid: (eta bin, phi bin) -> (ECAL, HCAL)
   DelphesCaloData7 *calo = static_cast<DelphesBranchElement7<DelphesCaloData7> *>(caloBranch_)->GetContainer();
@@ -787,28 +804,65 @@ void DelphesEventDisplay7::fillLego()
   Double_t maxEnergy = 0.;
   for(auto &cell : energy) maxEnergy = std::max({maxEnergy, cell.second.first, cell.second.second});
 
-  // boxes centred in their cell, with an area proportional to the energy;
-  // the larger one first so that both are visible
+  // boxes centred in their cell, with an area proportional to the energy on
+  // a common scale (a large deposit covers several small cells); the larger
+  // ones first so that the smaller ones stay visible
   if(maxEnergy > 0.)
   {
+    struct Box
+    {
+      Double_t size, eta, phi;
+      Color_t color;
+    };
+    std::vector<Box> boxes;
+    const Double_t maxSize = 0.05 * (legoEta_.back() - legoEta_.front());
+    for(auto &cell : energy)
+    {
+      Double_t eta = 0.5 * (legoEta_[cell.first.first] + legoEta_[cell.first.first + 1]);
+      const std::vector<Double_t> &phiEdges = legoPhi_[cell.first.first];
+      Double_t phi = 0.5 * (phiEdges[cell.first.second] + phiEdges[cell.first.second + 1]);
+      if(cell.second.first > 0.) boxes.push_back({maxSize * std::sqrt(cell.second.first / maxEnergy), eta, phi, kRed});
+      if(cell.second.second > 0.) boxes.push_back({maxSize * std::sqrt(cell.second.second / maxEnergy), eta, phi, kBlue});
+    }
+    std::stable_sort(boxes.begin(), boxes.end(), [](const Box &a, const Box &b) { return a.size > b.size; });
+    // The boxes are the bins of a polygon histogram, drawn inside the frame
+    // (TBox primitives would catch the mouse events of the tooltips); their
+    // content is zero, so that they have no tooltip of their own.
+    auto *boxesHist = new TH2Poly("Calorimeter energy", "", legoEta_.front(), legoEta_.back(), -TMath::Pi(), TMath::Pi());
+    boxesHist->SetDirectory(nullptr);
+    boxesHist->SetStats(kFALSE);
+    for(const Box &box : boxes)
+    {
+      Double_t h = 0.5 * box.size;
+      Double_t x[5] = {box.eta - h, box.eta + h, box.eta + h, box.eta - h, box.eta - h};
+      Double_t y[5] = {box.phi - h, box.phi - h, box.phi + h, box.phi + h, box.phi - h};
+      auto *polygon = new TGraph(5, x, y);
+      polygon->SetFillColor(box.color);
+      polygon->SetFillStyle(1001);
+      polygon->SetLineWidth(0);
+      boxesHist->AddBin(polygon);
+    }
+    draw(own(boxesHist), "same F0");
+
+    // tooltips: an invisible polygon histogram with the cells of the grid
+    // that have energy, named after their content
+    auto *cellsHist = new TH2Poly("Calorimeter cell", "Calorimeter cell", legoEta_.front(), legoEta_.back(), -TMath::Pi(), TMath::Pi());
+    cellsHist->SetDirectory(nullptr);
+    cellsHist->SetStats(kFALSE);
     for(auto &cell : energy)
     {
       Double_t eta0 = legoEta_[cell.first.first], eta1 = legoEta_[cell.first.first + 1];
       const std::vector<Double_t> &phiEdges = legoPhi_[cell.first.first];
       Double_t phi0 = phiEdges[cell.first.second], phi1 = phiEdges[cell.first.second + 1];
-      std::vector<std::pair<Double_t, Color_t>> boxes = {{cell.second.first, kRed}, {cell.second.second, kBlue}};
-      if(boxes[1].first > boxes[0].first) std::swap(boxes[0], boxes[1]);
-      for(auto &box : boxes)
-      {
-        if(box.first <= 0.) continue;
-        Double_t f = 0.5 * std::sqrt(box.first / maxEnergy);
-        Double_t eta = 0.5 * (eta0 + eta1), phi = 0.5 * (phi0 + phi1);
-        auto *b = new TBox(eta - f * (eta1 - eta0), phi - f * (phi1 - phi0), eta + f * (eta1 - eta0), phi + f * (phi1 - phi0));
-        b->SetFillColor(box.second);
-        b->SetLineColor(box.second);
-        draw(own(b), "");
-      }
+      Double_t x[5] = {eta0, eta1, eta1, eta0, eta0}, y[5] = {phi0, phi0, phi1, phi1, phi0};
+      auto *polygon = new TGraph(5, x, y);
+      polygon->SetName(Form("ECAL %.1f GeV, HCAL %.1f GeV", cell.second.first, cell.second.second));
+      polygon->SetFillStyle(0);
+      polygon->SetLineWidth(0);
+      Int_t bin = cellsHist->AddBin(polygon);
+      cellsHist->SetBinContent(bin, cell.second.first + cell.second.second);
     }
+    draw(own(cellsHist), "same F");
   }
 
   // legend, in the top margin
@@ -845,13 +899,17 @@ void DelphesEventDisplay7::fillLego()
         Jet *jet = static_cast<Jet *>(objects->At(i));
         Double_t r = radius > 0. ? radius : std::max(0.1f, std::max(jet->DeltaEta, jet->DeltaPhi));
         std::vector<Double_t> x, y;
+        // (TGraph rather than TPolyLine, for the tooltip)
+        TString label = Form("%s %d: pT %.1f GeV, eta %.2f, phi %.2f", branch->GetName(), i, jet->PT, jet->Eta, jet->Phi);
         auto flush = [&]() {
           if(x.size() > 1)
           {
-            auto *line = new TPolyLine(x.size(), x.data(), y.data());
+            auto *line = new TGraph(x.size(), x.data(), y.data());
+            line->SetName(label);
+            line->SetTitle(label);
             line->SetLineColor(color);
             line->SetLineWidth(2);
-            draw(own(line), "");
+            draw(own(line), "L");
           }
           x.clear();
           y.clear();
@@ -874,11 +932,15 @@ void DelphesEventDisplay7::fillLego()
     else if(objects->GetEntriesFast() > 0 && branch->GetNItemElements() > 0 && branch->GetItemElement(0) && branch->GetItemElement(0)->GetRnrSelf())
     {
       MissingET *met = static_cast<MissingET *>(objects->At(0));
-      auto *line = new TLine(legoEta_.front(), met->Phi, legoEta_.back(), met->Phi);
+      Double_t x[2] = {legoEta_.front(), legoEta_.back()}, y[2] = {met->Phi, met->Phi};
+      auto *line = new TGraph(2, x, y);
+      TString name = Form("%s: %.1f GeV, phi %.2f", branch->GetName(), met->MET, met->Phi);
+      line->SetName(name);
+      line->SetTitle(name);
       line->SetLineColor(color);
       line->SetLineWidth(2);
       line->SetLineStyle(2);
-      draw(own(line), "");
+      draw(own(line), "L");
       auto *label = new TLatex(legoEta_.back() - 0.05 * (legoEta_.back() - legoEta_.front()), met->Phi + 0.08, Form("%s %.1f GeV", branch->GetName(), met->MET));
       label->SetTextColor(color);
       label->SetTextFont(43);

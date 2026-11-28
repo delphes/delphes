@@ -69,9 +69,11 @@ opened.
   lego of the classic display: on the grid of the calorimeter cells (the
   coarsest binning of the calorimeters that produced the towers, read from
   the card), a red (ECAL) and a blue (HCAL) box per cell, with an area
-  proportional to the energy; a circle of the jet radius (`ParameterR` of the
-  jet finder) around each jet; a dashed line at the phi of the missing ET. It
-  follows the checkboxes of the "Collections" tree.
+  proportional to the energy on a common scale (a large deposit can cover
+  several small cells); a circle of the jet radius (`ParameterR` of the jet
+  finder) around each jet; a dashed line at the phi of the missing ET. It
+  follows the checkboxes of the "Collections" tree. Hovering a cell shows its
+  ECAL and HCAL energies, hovering a circle or the MET line the object.
 - The calorimeter and muon endcaps are not drawn in the R-Phi projection.
 - The HTML summary tables are replaced by the "Table" view, linked to the
   other views, and the summary plots by the summary page.
@@ -103,9 +105,17 @@ opened.
   rest of the EVE world is not used) and restores the expanded branches after
   each rebuild; `Main` puts the tree in a vertical splitter and the "Table"
   view below it, leaving the main area and the right column to the graphical
-  views. `Lego` draws its canvas anew at each update: `JSROOT.redraw` matches
-  the primitives of a canvas by position, which drops objects when their
-  number changes. If the patch fails, the standard layout is shown. The page avoids
+  views. `Lego` draws its canvas anew at each update (`JSROOT.redraw`
+  matches the primitives of a canvas by position, which drops objects when
+  their number changes), and gets a "Back" button when maximized. If the
+  patch fails, the standard layout is shown.
+- In the calorimeter view, everything below the legend is drawn inside the
+  JSROOT frame, which handles the tooltips: the grid, the boxes and the
+  tooltip cells are `TH2Poly` bins (grid and boxes with zero content and the
+  `0` option, so that they have no tooltip), jets and MET are `TGraph`s.
+  Primitives such as `TBox` are drawn above the frame and would catch the
+  mouse events; the `notooltip` option disables the tooltips of the whole
+  canvas. The page avoids
   `fetch()`, which fails with the `rootscheme://` URLs of the Qt6 browser.
 - The particle list uses `REveDataCollection` and `REveTableProxyBuilder`,
   one collection per branch, pointing to the objects of the current entry. A

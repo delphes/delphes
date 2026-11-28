@@ -22,7 +22,8 @@ body { min-height: 100%; margin: 0; overflow: hidden; }
 //   the main area and the right column to the graphical views;
 // - the "Lego" view (calorimeter eta-phi map) is drawn anew at each update:
 //   JSROOT.redraw matches the primitives of a canvas by position, which
-//   drops objects when their number changes from one event to the next.
+//   drops objects when their number changes from one event to the next;
+//   maximized, it gets a "Back" button like the other views.
 
 import { connectWebWindow } from 'jsroot/webwindow';
 import { initEVE } from 'rootui5sys/eve7/eve.mjs';
@@ -124,6 +125,12 @@ function customizeLego(Lego) {
     EVE.JSR.draw(dom, this.canvas_json).then(painter => { this.canv_painter = painter?.getCanvPainter?.(); });
   };
   proto.drawHist = drawFresh;
+  // maximized: replace the buttons by "Back", as for the other views
+  const onViewObjectMatched = proto.onViewObjectMatched;
+  proto.onViewObjectMatched = function() {
+    onViewObjectMatched.apply(this, arguments);
+    this.mgr?.controllers?.[0]?.setToolbarExpandedAction?.(this);
+  };
   proto.endChanges = function() {
     if (!this.controllerIsMapped()) return;
     this.canvas_json = EVE.JSR.parse(atob(this.eve_lego.fTitle));

@@ -142,7 +142,7 @@ private:
   // calorimeter view (eta-phi map), drawn by JSROOT in the web interface
   TCanvas *legoCanvas_;
   TH2F *legoFrame_;
-  TList *legoGrid_; // grid outlines, kept
+  TList *legoGrid_; // grid outlines (polygon histogram), kept
   TList *legoObjects_; // objects of the current event
   // grid: eta edges, and the phi edges of each eta bin
   std::vector<Double_t> legoEta_;
