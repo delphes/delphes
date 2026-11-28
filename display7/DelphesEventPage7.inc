@@ -33,7 +33,8 @@ body { min-height: 100%; margin: 0; overflow: hidden; }
 //   (3D, RPhi, RhoZ, Lego) as PNG files in a zip archive, and a camera button
 //   saves a maximized view as a PNG file. The names contain the sample, the
 //   event and the time;
-// - Help > Contact points to the Delphes support (GitHub issue tracker).
+// - Help > User Guide opens a guide of the display, Help > Contact points to
+//   the Delphes support (GitHub issue tracker).
 
 import { connectWebWindow } from 'jsroot/webwindow';
 import { initEVE } from 'rootui5sys/eve7/eve.mjs';
@@ -352,14 +353,99 @@ function customizeScreenshots(Main, Button) {
 
 const kIssues = 'https://github.com/delphes/delphes/issues';
 
+// the user guide (keep in sync with display7/README.md)
+const kGuide = `
+<h3>Delphes event display</h3>
+<p>The display shows the events of a Delphes output file in the detector described by the card:
+a 3D view in the centre, the R-Phi and Rho-Z projections and the calorimeter view on the right,
+the collections and the particle list on the left.</p>
+
+<h4>Navigating</h4>
+<ul>
+<li><strong>Previous event</strong>, <strong>Next event</strong>, <strong>First event</strong>, <strong>Last event</strong>: move through the file.</li>
+<li><strong>Summary</strong>: opens the summary page (see below).</li>
+<li><strong>Quit</strong>: stops ROOT.</li>
+<li>From the ROOT prompt: <code>delphesDisplay7-&gt;GotoEvent(42);</code></li>
+</ul>
+
+<h4>Views</h4>
+<ul>
+<li>Each view has three buttons: show it alone in the window (<strong>Back</strong> returns to all views),
+swap it with the main view, and close it. A closed view is reopened from the <strong>Views</strong> menu.</li>
+<li>Mouse: drag with the left button to rotate the 3D view (with Shift: faster, with Ctrl: slower);
+drag with the right button to pan; scroll or drag with the middle button to zoom; double-click to reset the camera.</li>
+<li>Click an object to select it (its row is selected in the particle list); hover over it to highlight it and
+see its properties. A right click without moving opens a menu.</li>
+<li>Keys <code>t</code>, <code>e</code> and <code>r</code>: thicker, thinner and original lines.</li>
+</ul>
+
+<h4>Calorimeter view</h4>
+<ul>
+<li>A map in pseudorapidity and azimuth, on the grid of the calorimeter cells. Each cell has a red (ECAL) and a
+blue (HCAL) box whose area is proportional to the energy, on a common scale: a large deposit can cover several cells.</li>
+<li>Circles of the jet radius R around the jets, and a dashed line at the azimuth of the missing transverse energy.</li>
+<li>Hover over a cell to see its ECAL and HCAL energies, or over a circle or the line to see the object.</li>
+</ul>
+
+<h4>Showing and hiding</h4>
+<ul>
+<li><strong>Collections</strong>: one checkbox per branch, to show or hide it in all views. The generated particles,
+jets and missing energy are hidden at first.</li>
+<li>Expand a branch to list its objects, each with its own checkbox; hover over an entry to highlight the object.
+The pen button opens an editor, e.g. to change colours.</li>
+<li><strong>Detector</strong>: one checkbox per detector volume, and one for the whole detector.</li>
+</ul>
+
+<h4>Particle list</h4>
+<ul>
+<li>Below the collections: choose the branch in the drop-down list. Selecting a row highlights the object in the
+views, and selecting an object in a view selects its row.</li>
+<li><strong>Edit Collection Columns</strong> adds columns from C++ expressions on the object <code>i</code>,
+e.g. <code>i.BTag</code> for a jet.</li>
+</ul>
+
+<h4>Summary page</h4>
+<ul>
+<li>Choose a collection to see its multiplicity, transverse momentum, pseudorapidity and azimuth. The points
+show the current event, on the right axis.</li>
+<li><strong>Fill from sample</strong> reads the whole file and adds the distributions of all, leading and
+subleading objects per event.</li>
+<li>The arrow keys move to the previous and next events.</li>
+</ul>
+
+<h4>Dark mode and screenshots</h4>
+<ul>
+<li><strong>Dark</strong>: dark theme and backgrounds; the browser remembers the choice.</li>
+<li><strong>Screenshot</strong>: saves the open views as PNG files in a zip archive. A view shown alone has a camera
+button to save it as a PNG file. The names contain the sample, the event and the time; the files go to the
+download folder of the browser.</li>
+</ul>
+
+<h4>About</h4>
+<p>Delphes: <a href="https://delphes.github.io" target="_blank">https://delphes.github.io</a>.
+Support: <strong>Help &gt; Contact</strong>. If you use Delphes, please cite JHEP 02 (2014) 057
+(arXiv:1307.6346).</p>
+`;
+
 function customizeHelp(Main, Dialog, FormattedText, Button) {
   const proto = Main.prototype;
+  // User Guide: the guide above (the EVE7 default opens a generic EVE page)
+  proto.showUserURL = function() {
+    const dialog = new Dialog({
+      title: 'User guide', contentWidth: '44rem', contentHeight: '75%', resizable: true, draggable: true,
+      content: new FormattedText({ htmlText: kGuide }).addStyleClass('sapUiSmallMargin'),
+      endButton: new Button({ text: 'Close', press: () => dialog.close() }),
+      afterClose: () => dialog.destroy()
+    });
+    dialog.open();
+  };
+
   // Contact: the support of Delphes goes through its GitHub issue tracker
   proto.showHelp = function() {
     const dialog = new Dialog({
       title: 'Delphes support', contentWidth: '32rem',
       content: new FormattedText({
-        width: '100%',
+
         htmlText: '<p>Questions, bug reports and suggestions about Delphes, including this event display, ' +
           'go to the Delphes issue tracker on GitHub, followed by the Delphes core team ' +
           '(CP3, Universit&eacute; catholique de Louvain):</p>' +

@@ -64,8 +64,11 @@ They go to the download folder of the browser.
 
 ### Help
 
-Help > Contact shows how to reach the Delphes support: the issue tracker on
-GitHub, https://github.com/delphes/delphes/issues.
+Help > User Guide opens a short guide of the display (navigation, views and
+mouse controls, calorimeter view, showing and hiding, particle list, summary
+page, dark mode, screenshots); it is in `DelphesEventPage7.inc` and should
+follow this README. Help > Contact shows how to reach the Delphes support:
+the issue tracker on GitHub, https://github.com/delphes/delphes/issues.
 
 ### Summary page
 
