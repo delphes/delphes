@@ -25,10 +25,14 @@ Ctrl-C. Options (`DelphesEventDisplay --help`):
   `--web=chrome`, `--web=firefox`, ... use that browser;
 - `--event=N`: first event to show;
 - `--summary`: open the summary page at start;
-- `--propagator`, `--tracking`, `--muon-efficiency`, `--calorimeters`: the
-  names of the modules of the card that describe the detector geometry. By
-  default they are found in the card (the calorimeters are those producing
-  the towers, e.g. `ECal,HCal`).
+- `--tk-volume-from`, `--tk-coverage-from`, `--muon-acceptance-from`,
+  `--calo-binning-from`: the modules of the card from which the drawn
+  detector is built (tracker radius, half-length and magnetic field from a
+  `ParticlePropagator`; tracker and muon eta coverage from the efficiency
+  formulas of `ChargedHadronTrackingEfficiency` and `MuonEfficiency`;
+  calorimeter layers and tower binning from `ECal,HCal`, ...). They only
+  affect the detector, not the objects shown, and are found in the card by
+  default (the calorimeters are those producing the towers).
 
 The display can also be created from ROOT, which gives access to it from the
 prompt:

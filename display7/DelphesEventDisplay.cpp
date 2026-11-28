@@ -29,6 +29,7 @@
 
 #include <cstdlib>
 #include <iostream>
+#include <sstream>
 #include <string>
 #include <vector>
 
@@ -69,11 +70,23 @@ void printUsage(ostream &out)
       << "  --event=N                first event to show (default: 0)\n"
       << "  --summary                open the summary page at start\n"
       << "\n"
-      << "Detector geometry (module names in the card; by default, found in the card):\n"
-      << "  --propagator=NAME        particle propagator (default: ParticlePropagator)\n"
-      << "  --tracking=NAME          tracking efficiency (default: ChargedHadronTrackingEfficiency)\n"
-      << "  --muon-efficiency=NAME   muon efficiency (default: MuonEfficiency, or MuonTrackingEfficiency)\n"
-      << "  --calorimeters=A,B,...   calorimeters (default: those producing the towers, e.g. ECal,HCal)\n"
+      << "Detector geometry:\n"
+      << "  The drawn detector (not the objects shown, which are the branches of the file) is built from\n"
+      << "  parameters of modules of the card. The modules are found in the card; set them only if the\n"
+      << "  display picks the wrong one (it prints its choice at start).\n"
+      << "  --tk-volume-from=MODULE        tracker radius, half-length and magnetic field: Radius, HalfLength\n"
+      << "                                 and Bz of a ParticlePropagator module (default: ParticlePropagator)\n"
+      << "  --tk-coverage-from=MODULE      tracker eta coverage: where the EfficiencyFormula of a tracking\n"
+      << "                                 Efficiency module vanishes (default: ChargedHadronTrackingEfficiency,\n"
+      << "                                 or TrackingEfficiency)\n"
+      << "  --muon-acceptance-from=MODULE  muon system eta coverage: same, for a muon Efficiency module\n"
+      << "                                 (default: MuonEfficiency, or MuonTrackingEfficiency)\n"
+      << "  --calo-binning-from=A,B,...    calorimeter layers, innermost first, from the EtaPhiBins of\n"
+      << "                                 calorimeter modules (SimpleCalorimeter, Calorimeter,\n"
+      << "                                 DualReadoutCalorimeter); the first one gives the binning of the\n"
+      << "                                 towers in 3D (default: the calorimeters producing the towers, e.g.\n"
+      << "                                 ECal,HCal or Calorimeter)\n"
+      << "  If an EfficiencyFormula cannot be used, the coverage is |eta| < 3 (tracker) or 2 (muons).\n"
       << "\n"
       << "Example:\n"
       << "  " << kAppName << " cards/delphes_card_CMS.tcl delphes_output.root --event=12\n";
@@ -130,13 +143,13 @@ int main(int argc, char *argv[])
       eventText = value;
     else if(arg == "--summary")
       summary = true;
-    else if(getOption(arg, "--propagator", i, argc, argv, value))
+    else if(getOption(arg, "--tk-volume-from", i, argc, argv, value))
       propagator = value;
-    else if(getOption(arg, "--tracking", i, argc, argv, value))
+    else if(getOption(arg, "--tk-coverage-from", i, argc, argv, value))
       tracking = value;
-    else if(getOption(arg, "--muon-efficiency", i, argc, argv, value))
+    else if(getOption(arg, "--muon-acceptance-from", i, argc, argv, value))
       muonEfficiency = value;
-    else if(getOption(arg, "--calorimeters", i, argc, argv, value))
+    else if(getOption(arg, "--calo-binning-from", i, argc, argv, value))
       calorimeters = value;
     else if(arg.size() > 1 && arg[0] == '-')
     {
@@ -185,11 +198,37 @@ int main(int argc, char *argv[])
   if(calorimeters.empty()) calorimeters = DelphesEventDisplay7::FindCalorimeters(configFile.c_str());
   if(calorimeters.empty())
   {
-    cerr << "** ERROR: no calorimeter found in " << configFile << ", use --calorimeters" << endl;
+    cerr << "** ERROR: no calorimeter found in " << configFile << ", use --calo-binning-from" << endl;
     return 1;
   }
-  cout << "** Detector: propagator " << propagator << ", tracking " << tracking << ", muons " << muonEfficiency
-       << ", calorimeters " << calorimeters << endl;
+  // the modules must have the parameters used (a wrong name gives default values)
+  auto has = [&confReader](const string &module, const char *parameter) {
+    return confReader.GetParam((module + "::" + parameter).c_str()).GetSize() > 0;
+  };
+  if(!has(propagator, "Radius"))
+    cerr << "** WARNING: no " << propagator << "::Radius in the card, using a tracker of radius 1 m and half-length 3 m" << endl;
+  if(!has(tracking, "EfficiencyFormula"))
+    cerr << "** WARNING: no " << tracking << "::EfficiencyFormula in the card, using a tracker coverage |eta| < 3" << endl;
+  if(!has(muonEfficiency, "EfficiencyFormula"))
+    cerr << "** WARNING: no " << muonEfficiency << "::EfficiencyFormula in the card, using a muon acceptance |eta| < 2" << endl;
+  {
+    string list = calorimeters;
+    for(char &c : list)
+      if(c == ',') c = ' ';
+    istringstream stream(list);
+    string module;
+    while(stream >> module)
+    {
+      if(!has(module, "EtaPhiBins"))
+      {
+        cerr << "** ERROR: no " << module << "::EtaPhiBins in the card: not a calorimeter (see --help)" << endl;
+        return 1;
+      }
+    }
+  }
+
+  cout << "** Detector geometry: tracker volume from " << propagator << ", tracker coverage from " << tracking
+       << ", muon acceptance from " << muonEfficiency << ", calorimeter binning from " << calorimeters << endl;
 
   // the application, without the command line (parsed above)
   int appArgc = 1;

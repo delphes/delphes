@@ -158,7 +158,7 @@ void Delphes3DGeometry::readFile(const char *configFile,
 
   tk_radius_ = confReader->GetDouble(Form("%s::Radius", ParticlePropagator), 1.0) * 100.; // tk_radius
   tk_length_ = confReader->GetDouble(Form("%s::HalfLength", ParticlePropagator), 3.0) * 100.; // tk_length
-  tk_Bz_ = confReader->GetDouble("ParticlePropagator::Bz", 0.0); // tk_Bz
+  tk_Bz_ = confReader->GetDouble(Form("%s::Bz", ParticlePropagator), 0.0); // tk_Bz
 
   tk_etamax_ = etaCoverage(confReader->GetString(Form("%s::EfficiencyFormula", TrackingEfficiency), "abs(eta)<3.0"), TrackingEfficiency, 3.0); // tk_etamax
 
