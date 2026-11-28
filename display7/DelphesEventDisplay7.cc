@@ -1106,12 +1106,36 @@ Double_t jetRadius(ExRootConfReader *confReader, const TString &array, int depth
   return 0.;
 }
 
-// calorimeter modules (with an EtaPhiBins parameter) that produced an array
+// calorimeter modules (Calorimeter, SimpleCalorimeter, DualReadoutCalorimeter)
+// have a tower binning and energy fractions (DenseTrackFilter has a binning only)
+bool isCalorimeter(ExRootConfReader *confReader, const TString &module)
+{
+  return confReader->GetParam(module + "::EtaPhiBins").GetSize() > 0 && confReader->GetParam(module + "::EnergyFraction").GetSize() > 0;
+}
+
+// whether the tower binning of a calorimeter covers eta = 0 (not a forward calorimeter)
+bool isCentral(ExRootConfReader *confReader, const TString &module)
+{
+  ExRootConfParam param = confReader->GetParam(module + "::EtaPhiBins");
+  double etaMin = 1e9, etaMax = -1e9;
+  for(int i = 0; i < param.GetSize() / 2; ++i)
+  {
+    ExRootConfParam etaBins = param[i * 2];
+    for(int j = 0; j < etaBins.GetSize(); ++j)
+    {
+      etaMin = std::min(etaMin, etaBins[j].GetDouble());
+      etaMax = std::max(etaMax, etaBins[j].GetDouble());
+    }
+  }
+  return etaMin < 0. && etaMax > 0.;
+}
+
+// calorimeter modules that produced an array
 void caloModules(ExRootConfReader *confReader, const TString &array, std::vector<TString> &modules, int depth = 0)
 {
   if(depth > 20) return;
   TString module = array(0, std::max(0, (int)array.Index("/")));
-  if(confReader->GetParam(module + "::EtaPhiBins").GetSize() > 0)
+  if(isCalorimeter(confReader, module))
   {
     if(std::find(modules.begin(), modules.end(), module) == modules.end()) modules.push_back(module);
     return;
@@ -1119,6 +1143,37 @@ void caloModules(ExRootConfReader *confReader, const TString &array, std::vector
   for(const TString &input : moduleInputs(confReader, array)) caloModules(confReader, input, modules, depth + 1);
 }
 } // namespace
+
+std::string DelphesEventDisplay7::FindCalorimeters(const char *configFile)
+{
+  ExRootConfReader confReader;
+  confReader.ReadFile(configFile);
+  ExRootConfParam branches = confReader.GetParam("TreeWriter::Branch");
+  for(Int_t b = 0; b < branches.GetSize() / 3; ++b)
+  {
+    TString input = branches[b * 3].GetString();
+    TString name = branches[b * 3 + 1].GetString();
+    if(TString(branches[b * 3 + 2].GetString()) != "Tower") continue;
+    if(input.Contains("eflow", TString::kIgnoreCase) || name.Contains("eflow", TString::kIgnoreCase)) continue;
+    std::vector<TString> modules;
+    caloModules(&confReader, input, modules);
+    std::string result;
+    for(const TString &module : modules) result += (result.empty() ? "" : ",") + std::string(module.Data());
+    if(!result.empty()) return result;
+  }
+  // no tower branch: the calorimeters of the execution path, without the
+  // forward ones (luminosity, beam calorimeters...) if there are central ones
+  std::string central, all;
+  ExRootConfParam path = confReader.GetParam("::ExecutionPath");
+  for(int i = 0; i < path.GetSize(); ++i)
+  {
+    TString module = path[i].GetString();
+    if(!isCalorimeter(&confReader, module)) continue;
+    all += (all.empty() ? "" : ",") + std::string(module.Data());
+    if(isCentral(&confReader, module)) central += (central.empty() ? "" : ",") + std::string(module.Data());
+  }
+  return central.empty() ? all : central;
+}
 
 // The grid of the calorimeter view: the binning of the calorimeter that
 // produced the towers (the coarsest one if there are several, e.g. ECAL and
@@ -1240,6 +1295,17 @@ void DelphesEventDisplay7::readConfig(const char *configFile)
     else
       continue;
 
+    // a branch of the card missing in the file is not displayed
+    if(!elements_.back()->GetBranch())
+    {
+      std::cout << "** Branch " << name << " not found in the input file, not displayed" << std::endl;
+      if(elements_.back() == caloBranch_) caloBranch_ = nullptr;
+      jetRadius_.erase(elements_.back());
+      delete elements_.back();
+      elements_.pop_back();
+      continue;
+    }
+
     // generator-level objects (particles, jets, missing ET) are hidden by
     // default; they can be shown from the tree of the web interface
     bool generated = className == "GenParticle" || input.BeginsWith("Gen") || name.BeginsWith("Gen");
@@ -1254,7 +1320,13 @@ void DelphesEventDisplay7::readConfig(const char *configFile)
     if(className == "Track")
     {
       if(input.Contains("eflow", TString::kIgnoreCase) || name.Contains("eflow", TString::kIgnoreCase)) continue; //no eflow
-      tlist = new DelphesBranchElement7<REveTrackList>(name, treeReader_->UseBranch(name), kBlue);
+      TClonesArray *array = treeReader_->UseBranch(name);
+      if(!array)
+      {
+        std::cout << "** Branch " << name << " not found in the input file, not displayed" << std::endl;
+        continue;
+      }
+      tlist = new DelphesBranchElement7<REveTrackList>(name, array, kBlue);
       tlist->SetTrackingVolume(tkRadius_, tkHalfLength_, bz_);
       elements_.push_back(tlist);
     }

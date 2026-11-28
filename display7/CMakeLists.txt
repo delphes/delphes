@@ -24,3 +24,8 @@ install(FILES ${headers} DESTINATION include/display7)
 install(FILES
     ${PROJECT_BINARY_DIR}/display7/libDisplay7Dict_rdict.pcm
     DESTINATION lib)
+
+# standalone event display, installed with the readers (DelphesHepMC2, ...)
+add_executable(DelphesEventDisplay DelphesEventDisplay.cpp)
+target_link_libraries(DelphesEventDisplay DelphesDisplay7)
+install(TARGETS DelphesEventDisplay DESTINATION bin)

@@ -6,10 +6,32 @@ It sits next to the classic EVE display in `display/` and does not replace it.
 ## Requirements
 
 ROOT built with `root7` and `webgui` (it provides `libROOTEve`).
-CMake builds `libDelphesDisplay7` only when `ROOT::ROOTEve` is available.
+CMake builds `libDelphesDisplay7` and the `DelphesEventDisplay` program only
+when `ROOT::ROOTEve` is available.
 The legacy `./configure && make` build does not build it yet.
 
 ## Usage
+
+```
+DelphesEventDisplay cards/delphes_card_CMS.tcl delphes_output.root
+```
+
+The program opens the display in the Qt6 window of ROOT (or in the default
+browser if ROOT has no Qt6 support), and runs until "Quit" in the toolbar or
+Ctrl-C. Options (`DelphesEventDisplay --help`):
+
+- `--web=server:PORT`: only start the web server, and print the address to
+  open in a browser (e.g. on a remote machine, through an SSH tunnel);
+  `--web=chrome`, `--web=firefox`, ... use that browser;
+- `--event=N`: first event to show;
+- `--summary`: open the summary page at start;
+- `--propagator`, `--tracking`, `--muon-efficiency`, `--calorimeters`: the
+  names of the modules of the card that describe the detector geometry. By
+  default they are found in the card (the calorimeters are those producing
+  the towers, e.g. `ECal,HCal`).
+
+The display can also be created from ROOT, which gives access to it from the
+prompt:
 
 ```
 root -l examples/EventDisplay7.C'("cards/delphes_card_CMS.tcl","delphes_output.root")'

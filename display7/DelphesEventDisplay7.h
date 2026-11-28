@@ -116,6 +116,11 @@ class DelphesEventDisplay7
 {
 public:
   DelphesEventDisplay7(const char *configFile, const char *inputFile, Delphes3DGeometry &det3D);
+
+  // calorimeter modules of a card, as needed by Delphes3DGeometry::readFile:
+  // those producing the first Tower branch (e.g. "ECal,HCal"), or else the
+  // central calorimeters of the execution path; empty if none is found
+  static std::string FindCalorimeters(const char *configFile);
   ~DelphesEventDisplay7();
 
   // navigation from the ROOT prompt (takes the EVE change guard)
