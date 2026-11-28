@@ -331,10 +331,12 @@ void DelphesParticleTable7::itemsChanged(const Entry &entry, const std::vector<i
       });
     if(i < (int)entry.items.size() && entry.items[i]) entry.items[i]->SetShown(item->GetRnrSelf());
   }
+  if(onVisibilityChanged_) onVisibilityChanged_();
 }
 
 void DelphesParticleTable7::setBranchShown(const Entry &entry, bool shown)
 {
   // the branch in all views; the next events are projected in the same state
   withReplicas(entry.branch->GetElement(), [&](REveElement *e) { e->SetRnrSelfChildren(shown, shown); });
+  if(onVisibilityChanged_) onVisibilityChanged_();
 }

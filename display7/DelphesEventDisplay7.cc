@@ -20,7 +20,9 @@
 #include <algorithm>
 #include <cmath>
 #include <iostream>
+#include <map>
 #include <memory>
+#include <set>
 #include <typeinfo>
 #include <vector>
 
@@ -39,8 +41,15 @@
 #include "TGeoVolume.h"
 #include "TGeoXtru.h"
 #include "TMath.h"
+#include "TBox.h"
 #include "TH2F.h"
-#include "THStack.h"
+#include "TLatex.h"
+#include "TLegend.h"
+#include "TLegendEntry.h"
+#include "TLine.h"
+#include "TList.h"
+#include "TPolyLine.h"
+#include "TVector2.h"
 
 #include <ROOT/REveCalo.hxx>
 #include <ROOT/REveCompound.hxx>
@@ -65,6 +74,8 @@
 #include "display7/DelphesEventDisplay7.h"
 #include "display7/DelphesParticleTable7.h"
 #include "display7/DelphesSummary7.h"
+
+#include "classes/DelphesClasses.h"
 
 #include "external/ExRootAnalysis/ExRootConfReader.h"
 #include "external/ExRootAnalysis/ExRootTreeReader.h"
@@ -411,9 +422,9 @@ DelphesEventDisplay7::DelphesEventDisplay7(const char *configFile, const char *i
   legoScene_(nullptr),
   legoHolder_(nullptr),
   legoCanvas_(nullptr),
-  legoEcal_(nullptr),
-  legoHcal_(nullptr),
-  legoStack_(nullptr),
+  legoFrame_(nullptr),
+  legoGrid_(new TList),
+  legoObjects_(new TList),
   table_(nullptr),
   summary_(nullptr)
 {
@@ -464,6 +475,7 @@ DelphesEventDisplay7::DelphesEventDisplay7(const char *configFile, const char *i
 
   // the particle list (Table view) and the summary page
   table_ = new DelphesParticleTable7(eveMng_, elements_);
+  table_->SetVisibilityCallback([this]() { fillLego(); });
   summary_ = new DelphesSummary7(inputFile, elements_);
   summary_->SetNavigation([this](Long64_t event) { GotoEvent(event); });
 
@@ -494,7 +506,9 @@ void DelphesEventDisplay7::warmUpClasses()
         &typeid(REveGeoShape), &typeid(REveGeoShapeProjected),
         &typeid(REveDataCollection), &typeid(REveDataItemList), &typeid(REveDataTable),
         &typeid(REveDataColumn), &typeid(REveTableViewInfo),
-        &typeid(DelphesCollection7), &typeid(DelphesCollectionItem7)})
+        &typeid(DelphesCollection7), &typeid(DelphesCollectionItem7),
+        &typeid(TCanvas), &typeid(TH2F), &typeid(TBox), &typeid(TLine), &typeid(TPolyLine),
+        &typeid(TLatex), &typeid(TLegend), &typeid(TLegendEntry), &typeid(TList)})
   {
     TClass::GetClass(*type);
   }
@@ -516,6 +530,13 @@ DelphesEventDisplay7::~DelphesEventDisplay7()
   // the EVE elements are owned by the EVE manager
   delete summary_;
   delete table_;
+  if(legoCanvas_) legoCanvas_->GetListOfPrimitives()->Clear();
+  legoObjects_->Delete();
+  delete legoObjects_;
+  legoGrid_->Delete();
+  delete legoGrid_;
+  delete legoFrame_;
+  delete legoCanvas_;
   for(auto *element : elements_) delete element;
   delete treeReader_;
   delete chain_;
@@ -631,64 +652,357 @@ void DelphesEventDisplay7::buildLego(DelphesCaloData7 *calo)
   calo->SetEtaBins(std::unique_ptr<TAxis>((TAxis *)etaAxis_->Clone()));
   calo->SetPhiBins(std::unique_ptr<TAxis>((TAxis *)phiAxis_->Clone()));
 
+  // grid: the calorimeter binning read from the card, or the axes of the 3D view
+  if(legoEta_.size() < 2)
+  {
+    legoEta_ = binEdges(etaAxis_);
+    legoPhi_.assign(legoEta_.size() - 1, binEdges(phiAxis_));
+  }
+
   // The web interface has no native lego renderer: a viewer named "Lego"
   // draws with JSROOT the canvas stored (JSON, base64) in the title of the
-  // first element of its scene.
-  std::vector<Double_t> etaEdges = binEdges(etaAxis_);
-  std::vector<Double_t> phiEdges = binEdges(phiAxis_);
-  legoEcal_ = new TH2F("DelphesLegoECAL", "ECAL", etaEdges.size() - 1, etaEdges.data(), phiEdges.size() - 1, phiEdges.data());
-  legoHcal_ = new TH2F("DelphesLegoHCAL", "HCAL", etaEdges.size() - 1, etaEdges.data(), phiEdges.size() - 1, phiEdges.data());
-  for(TH2F *h : {legoEcal_, legoHcal_})
+  // first element of its scene. The canvas is an eta-phi map of the event:
+  // a box for the ECAL and HCAL energy in each cell, a circle for each jet
+  // and a line for the missing ET.
+  legoFrame_ = new TH2F("DelphesLegoFrame", "", 1, legoEta_.front(), legoEta_.back(), 1, -TMath::Pi(), TMath::Pi());
+  legoFrame_->SetDirectory(nullptr);
+  legoFrame_->SetStats(kFALSE);
+  legoFrame_->GetXaxis()->SetTitle("#eta");
+  legoFrame_->GetYaxis()->SetTitle("#varphi");
+  // fonts with sizes in pixels, readable both docked and in the whole window
+  for(TAxis *axis : {legoFrame_->GetXaxis(), legoFrame_->GetYaxis()})
   {
-    h->SetDirectory(nullptr);
-    h->SetStats(kFALSE);
-    h->GetXaxis()->SetTitle("#eta");
-    h->GetYaxis()->SetTitle("#varphi");
-    h->GetZaxis()->SetTitle("E [GeV]");
+    axis->SetLabelFont(43);
+    axis->SetLabelSize(12);
+    axis->SetTitleFont(43);
+    axis->SetTitleSize(16);
+    axis->CenterTitle();
   }
-  legoEcal_->SetFillColor(kRed);
-  legoHcal_->SetFillColor(kBlue);
+  legoFrame_->GetXaxis()->SetTitleOffset(1.0);
+  legoFrame_->GetYaxis()->SetTitleOffset(1.1);
+  legoFrame_->GetXaxis()->SetTickLength(0.015);
+  legoFrame_->GetYaxis()->SetTickLength(0.01);
 
-  legoStack_ = new THStack("DelphesLegoStack", "");
-  legoStack_->Add(legoEcal_);
-  legoStack_->Add(legoHcal_);
+  // grid outlines: one line zigzagging along the eta edges (its horizontal
+  // parts are on the frame), and one along the phi edges of each region with
+  // the same phi binning (its vertical parts are on eta edges)
+  auto addPolyLine = [this](std::vector<Double_t> &x, std::vector<Double_t> &y) {
+    auto *line = new TPolyLine(x.size(), x.data(), y.data());
+    line->SetLineColor(18); // light grey
+    legoGrid_->Add(line);
+  };
+  std::vector<Double_t> x, y;
+  for(size_t i = 0; i < legoEta_.size(); ++i)
+  {
+    Double_t from = (i % 2) ? TMath::Pi() : -TMath::Pi();
+    x.insert(x.end(), {legoEta_[i], legoEta_[i]});
+    y.insert(y.end(), {from, -from});
+  }
+  addPolyLine(x, y);
+  for(size_t first = 0; first < legoPhi_.size();)
+  {
+    size_t last = first;
+    while(last + 1 < legoPhi_.size() && legoPhi_[last + 1] == legoPhi_[first]) ++last;
+    x.clear();
+    y.clear();
+    for(size_t j = 0; j < legoPhi_[first].size(); ++j)
+    {
+      Double_t from = (j % 2) ? legoEta_[last + 1] : legoEta_[first];
+      Double_t to = (j % 2) ? legoEta_[first] : legoEta_[last + 1];
+      x.insert(x.end(), {from, to});
+      y.insert(y.end(), {legoPhi_[first][j], legoPhi_[first][j]});
+    }
+    if(!x.empty()) addPolyLine(x, y);
+    first = last + 1;
+  }
 
-  // canvas without graphics, only used to produce the JSON; empty bins are not drawn
+  // canvas without graphics, only used to produce the JSON
   legoCanvas_ = new TCanvas(kFALSE);
   legoCanvas_->SetName("DelphesLegoCanvas");
-  legoCanvas_->SetTitle("Delphes Lego");
-  legoCanvas_->Add(legoStack_, "lego1 0");
+  legoCanvas_->SetTitle("Delphes calorimeter view");
+  legoCanvas_->SetMargin(0.11, 0.02, 0.14, 0.15);
+  legoCanvas_->SetFillColor(kWhite);
 
   legoScene_ = eveMng_->SpawnNewScene("Lego", "LegoView");
   auto *legoView = eveMng_->SpawnNewViewer("Lego", "");
   legoView->AddScene(legoScene_);
-  legoHolder_ = new REveElement("Calorimeter lego");
+  legoHolder_ = new REveElement("Calorimeter view");
   legoScene_->AddElement(legoHolder_);
 }
 
 //------------------------------------------------------------------------------
 
+namespace
+{
+// colours of the event objects, readable on a white background
+Color_t legoColor(Color_t color)
+{
+  switch(color)
+  {
+  case kYellow: return kOrange - 3;
+  case kCyan: return kCyan + 2;
+  case kGreen: return kGreen + 2;
+  default: return color;
+  }
+}
+
+// index of the bin of x in edges, or -1
+int findBin(const std::vector<Double_t> &edges, Double_t x)
+{
+  auto it = std::upper_bound(edges.begin(), edges.end(), x);
+  if(it == edges.begin() || it == edges.end()) return -1;
+  return int(it - edges.begin()) - 1;
+}
+} // namespace
+
 void DelphesEventDisplay7::fillLego()
 {
   if(!legoHolder_ || !caloBranch_) return;
 
+  // (the list of primitives of a canvas without graphics is created by Add)
+  if(TList *primitives = legoCanvas_->GetListOfPrimitives()) primitives->Clear();
+  auto draw = [this](TObject *obj, Option_t *option) { legoCanvas_->Add(obj, option, kFALSE); };
+  legoObjects_->Delete();
+  auto own = [this](TObject *obj) { legoObjects_->Add(obj); return obj; };
+
+  draw(legoFrame_, "axis");
+  for(TObject *line : *legoGrid_) draw(line, "");
+
+  // energy in each cell of the grid: (eta bin, phi bin) -> (ECAL, HCAL)
   DelphesCaloData7 *calo = static_cast<DelphesBranchElement7<DelphesCaloData7> *>(caloBranch_)->GetContainer();
-  legoEcal_->Reset();
-  legoHcal_->Reset();
   std::vector<REveCaloData::CellGeom_t> &cells = calo->GetCellGeom();
   std::vector<Float_t> &ecal = calo->GetSliceVals(0);
   std::vector<Float_t> &hcal = calo->GetSliceVals(1);
+  std::map<std::pair<int, int>, std::pair<Double_t, Double_t>> energy;
   for(size_t i = 0; i < cells.size(); ++i)
   {
-    legoEcal_->Fill(cells[i].Eta(), cells[i].Phi(), ecal[i]);
-    legoHcal_->Fill(cells[i].Eta(), cells[i].Phi(), hcal[i]);
+    int ieta = findBin(legoEta_, cells[i].Eta());
+    if(ieta < 0) continue;
+    int iphi = findBin(legoPhi_[ieta], TVector2::Phi_mpi_pi(cells[i].Phi()));
+    if(iphi < 0) continue;
+    auto &e = energy[std::make_pair(ieta, iphi)];
+    e.first += ecal[i];
+    e.second += hcal[i];
   }
-  legoStack_->Modified();
-  legoCanvas_->Modified(kTRUE);
+  Double_t maxEnergy = 0.;
+  for(auto &cell : energy) maxEnergy = std::max({maxEnergy, cell.second.first, cell.second.second});
 
+  // boxes centred in their cell, with an area proportional to the energy;
+  // the larger one first so that both are visible
+  if(maxEnergy > 0.)
+  {
+    for(auto &cell : energy)
+    {
+      Double_t eta0 = legoEta_[cell.first.first], eta1 = legoEta_[cell.first.first + 1];
+      const std::vector<Double_t> &phiEdges = legoPhi_[cell.first.first];
+      Double_t phi0 = phiEdges[cell.first.second], phi1 = phiEdges[cell.first.second + 1];
+      std::vector<std::pair<Double_t, Color_t>> boxes = {{cell.second.first, kRed}, {cell.second.second, kBlue}};
+      if(boxes[1].first > boxes[0].first) std::swap(boxes[0], boxes[1]);
+      for(auto &box : boxes)
+      {
+        if(box.first <= 0.) continue;
+        Double_t f = 0.5 * std::sqrt(box.first / maxEnergy);
+        Double_t eta = 0.5 * (eta0 + eta1), phi = 0.5 * (phi0 + phi1);
+        auto *b = new TBox(eta - f * (eta1 - eta0), phi - f * (phi1 - phi0), eta + f * (eta1 - eta0), phi + f * (phi1 - phi0));
+        b->SetFillColor(box.second);
+        b->SetLineColor(box.second);
+        draw(own(b), "");
+      }
+    }
+  }
+
+  // legend, in the top margin
+  auto *legend = new TLegend(0.02, 0.86, 0.99, 0.995);
+  legend->SetBorderSize(0);
+  legend->SetFillStyle(0);
+  legend->SetTextFont(43);
+  legend->SetTextSize(11);
+  auto addEntry = [legend](const char *label, const char *option, Color_t color, Style_t lineStyle = 1) {
+    TLegendEntry *entry = legend->AddEntry((TObject *)nullptr, label, option);
+    entry->SetFillColor(color);
+    entry->SetFillStyle(1001);
+    entry->SetLineColor(color);
+    entry->SetLineStyle(lineStyle);
+    entry->SetLineWidth(2);
+  };
+  addEntry("ECAL", "f", kRed);
+  addEntry("HCAL", "f", kBlue);
+
+  // jets: circles of the jet radius, wrapped in phi and clipped in eta
+  // missing ET: a line at its phi
+  for(DelphesBranchBase7 *branch : elements_)
+  {
+    TString type = branch->GetType();
+    if((type != "Jet" && type != "MissingET") || !branch->GetElement()->GetRnrSelf()) continue;
+    Color_t color = legoColor(branch->GetColor());
+    TClonesArray *objects = branch->GetBranch();
+    if(type == "Jet")
+    {
+      Double_t radius = jetRadius_[branch];
+      for(Int_t i = 0; i < objects->GetEntriesFast(); ++i)
+      {
+        if(i >= branch->GetNItemElements() || !branch->GetItemElement(i) || !branch->GetItemElement(i)->GetRnrSelf()) continue;
+        Jet *jet = static_cast<Jet *>(objects->At(i));
+        Double_t r = radius > 0. ? radius : std::max(0.1f, std::max(jet->DeltaEta, jet->DeltaPhi));
+        std::vector<Double_t> x, y;
+        auto flush = [&]() {
+          if(x.size() > 1)
+          {
+            auto *line = new TPolyLine(x.size(), x.data(), y.data());
+            line->SetLineColor(color);
+            line->SetLineWidth(2);
+            draw(own(line), "");
+          }
+          x.clear();
+          y.clear();
+        };
+        const int n = 90;
+        for(int k = 0; k <= n; ++k)
+        {
+          Double_t a = TMath::TwoPi() * k / n;
+          Double_t eta = jet->Eta + r * std::cos(a);
+          Double_t phi = TVector2::Phi_mpi_pi(jet->Phi + r * std::sin(a));
+          if(eta < legoEta_.front() || eta > legoEta_.back() || (!y.empty() && std::abs(phi - y.back()) > TMath::Pi())) flush();
+          if(eta < legoEta_.front() || eta > legoEta_.back()) continue;
+          x.push_back(eta);
+          y.push_back(phi);
+        }
+        flush();
+      }
+      addEntry(radius > 0. ? Form("%s R=%.2g", branch->GetName(), radius) : branch->GetName(), "l", color);
+    }
+    else if(objects->GetEntriesFast() > 0 && branch->GetNItemElements() > 0 && branch->GetItemElement(0) && branch->GetItemElement(0)->GetRnrSelf())
+    {
+      MissingET *met = static_cast<MissingET *>(objects->At(0));
+      auto *line = new TLine(legoEta_.front(), met->Phi, legoEta_.back(), met->Phi);
+      line->SetLineColor(color);
+      line->SetLineWidth(2);
+      line->SetLineStyle(2);
+      draw(own(line), "");
+      auto *label = new TLatex(legoEta_.back() - 0.05 * (legoEta_.back() - legoEta_.front()), met->Phi + 0.08, Form("%s %.1f GeV", branch->GetName(), met->MET));
+      label->SetTextColor(color);
+      label->SetTextFont(43);
+      label->SetTextSize(13);
+      label->SetTextAlign(31);
+      draw(own(label), "");
+      addEntry(branch->GetName(), "l", color, 2);
+    }
+  }
+  if(maxEnergy > 0.) legend->AddEntry((TObject *)nullptr, Form("area #propto E, max %.0f GeV", maxEnergy), "");
+  legend->SetNColumns((legend->GetListOfPrimitives()->GetSize() + 1) / 2);
+  draw(own(legend), "");
+
+  legoCanvas_->Modified(kTRUE);
   TString json = TBufferJSON::ToJSON(legoCanvas_, TBufferJSON::kNoSpaces + TBufferJSON::kSameSuppression);
   legoHolder_->SetTitle(TBase64::Encode(json).Data());
   legoHolder_->StampObjProps();
+}
+
+//------------------------------------------------------------------------------
+
+namespace
+{
+// Follow an input array ("Module/array") back through the modules of the
+// card: InputArray parameters, either a single array, a list of arrays
+// (Merger) or pairs of input and output arrays (UniqueObjectFinder).
+// Returns the inputs of the module that produced the array.
+std::vector<TString> moduleInputs(ExRootConfReader *confReader, const TString &array)
+{
+  std::vector<TString> inputs;
+  Ssiz_t slash = array.Index("/");
+  if(slash < 0) return inputs;
+  TString module = array(0, slash), output = array(slash + 1, array.Length());
+  ExRootConfParam param = confReader->GetParam(module + "::InputArray");
+  int size = param.GetSize();
+  // pairs of (input, output): the input of this output
+  if(size >= 2 && size % 2 == 0)
+  {
+    for(int i = 0; i < size / 2; ++i)
+      if(output == param[2 * i + 1].GetString() && TString(param[2 * i].GetString()).Contains("/")) return {param[2 * i].GetString()};
+  }
+  for(int i = 0; i < size; ++i)
+  {
+    TString input = param[i].GetString();
+    if(input.Contains("/")) inputs.push_back(input);
+  }
+  return inputs;
+}
+
+// jet radius (ParameterR) of the jet finder that produced an array, or 0
+Double_t jetRadius(ExRootConfReader *confReader, const TString &array, int depth = 0)
+{
+  if(depth > 20) return 0.;
+  TString module = array(0, std::max(0, (int)array.Index("/")));
+  ExRootConfParam param = confReader->GetParam(module + "::ParameterR");
+  if(param.GetSize() > 0) return param.GetDouble();
+  for(const TString &input : moduleInputs(confReader, array))
+  {
+    Double_t r = jetRadius(confReader, input, depth + 1);
+    if(r > 0.) return r;
+  }
+  return 0.;
+}
+
+// calorimeter modules (with an EtaPhiBins parameter) that produced an array
+void caloModules(ExRootConfReader *confReader, const TString &array, std::vector<TString> &modules, int depth = 0)
+{
+  if(depth > 20) return;
+  TString module = array(0, std::max(0, (int)array.Index("/")));
+  if(confReader->GetParam(module + "::EtaPhiBins").GetSize() > 0)
+  {
+    if(std::find(modules.begin(), modules.end(), module) == modules.end()) modules.push_back(module);
+    return;
+  }
+  for(const TString &input : moduleInputs(confReader, array)) caloModules(confReader, input, modules, depth + 1);
+}
+} // namespace
+
+// The grid of the calorimeter view: the binning of the calorimeter that
+// produced the towers (the coarsest one if there are several, e.g. ECAL and
+// HCAL), read as in modules/Calorimeter.cc. A tower in the eta bin
+// [eta_i, eta_i+1] uses the phi edges given with eta_i+1.
+void DelphesEventDisplay7::readCaloGrid(ExRootConfReader *confReader, const TString &towerInput)
+{
+  std::vector<TString> modules;
+  caloModules(confReader, towerInput, modules);
+  size_t bestCells = 0;
+  for(const TString &module : modules)
+  {
+    std::map<Double_t, std::set<Double_t>> binMap;
+    ExRootConfParam param = confReader->GetParam(module + "::EtaPhiBins");
+    for(int i = 0; i < param.GetSize() / 2; ++i)
+    {
+      ExRootConfParam etaBins = param[i * 2], phiBins = param[i * 2 + 1];
+      std::vector<Double_t> phis;
+      if(phiBins.GetSize() == 1)
+      {
+        int n = phiBins.GetInt() / 2;
+        for(int k = -n; k <= n; ++k) phis.push_back(n > 0 ? TMath::Pi() * k / n : 0.);
+      }
+      else
+      {
+        for(int k = 0; k < phiBins.GetSize(); ++k) phis.push_back(phiBins[k].GetDouble());
+      }
+      for(int j = 0; j < etaBins.GetSize(); ++j) binMap[etaBins[j].GetDouble()].insert(phis.begin(), phis.end());
+    }
+    if(binMap.size() < 2) continue;
+    std::vector<Double_t> eta;
+    std::vector<std::vector<Double_t>> phi;
+    size_t cells = 0;
+    for(auto it = binMap.begin(); it != binMap.end(); ++it)
+    {
+      eta.push_back(it->first);
+      if(it == binMap.begin()) continue;
+      phi.emplace_back(it->second.begin(), it->second.end());
+      cells += phi.back().size() > 1 ? phi.back().size() - 1 : 0;
+    }
+    if(legoEta_.empty() || cells < bestCells)
+    {
+      legoEta_ = eta;
+      legoPhi_ = phi;
+      bestCells = cells;
+    }
+  }
 }
 
 //------------------------------------------------------------------------------
@@ -714,6 +1028,7 @@ void DelphesEventDisplay7::readConfig(const char *configFile)
       if(caloBranch_) continue; // only the first calorimeter is displayed
       caloBranch_ = new DelphesBranchElement7<DelphesCaloData7>(name, treeReader_->UseBranch(name), kBlack);
       elements_.push_back(caloBranch_);
+      readCaloGrid(confReader, input);
     }
     else if(className == "Jet")
     {
@@ -727,6 +1042,7 @@ void DelphesEventDisplay7::readConfig(const char *configFile)
       }
       elist->SetTrackingVolume(tkRadius_, tkHalfLength_, bz_);
       elements_.push_back(elist);
+      jetRadius_[elist] = jetRadius(confReader, input);
     }
     else if(className == "Electron")
     {

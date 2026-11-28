@@ -106,6 +106,9 @@ public:
   // (to be called after the branches have been read)
   void LoadEvent();
 
+  // called when objects are shown or hidden from the web interface
+  void SetVisibilityCallback(std::function<void()> callback) { onVisibilityChanged_ = callback; }
+
   // the collection and the row of a displayed element, if any
   bool FindItem(ROOT::Experimental::REveElement *el, ROOT::Experimental::REveElement *&itemList, int &index) const;
 
@@ -133,6 +136,7 @@ private:
   std::vector<Entry> entries_;
   // displayed element -> (item list, index); rebuilt for every event
   std::map<ROOT::Experimental::ElementId_t, std::pair<ROOT::Experimental::REveElement *, int>> elementToItem_;
+  std::function<void()> onVisibilityChanged_;
 };
 
 #endif // DelphesParticleTable7_h

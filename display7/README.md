@@ -16,7 +16,7 @@ root -l examples/EventDisplay7.C'("cards/delphes_card_CMS.tcl","delphes_output.r
 ```
 
 The display opens in a web browser: a 3D view, R-Phi and Rho-Z projections,
-an eta-phi lego of the calorimeter towers and the particle list. The toolbar
+an eta-phi map of the calorimeter ("Lego" view) and the particle list. The toolbar
 buttons navigate through the events. From the ROOT prompt:
 
 ```
@@ -65,8 +65,13 @@ opened.
 
 - Missing transverse energy is a dashed line whose length is proportional to
   MET (capped at the tracker radius); EVE7 has no arrow primitive.
-- The lego is drawn by JSROOT from a `THStack` of two `TH2F` (ECAL, HCAL),
-  filled at the tower centres; EVE7 has no native lego renderer.
+- The calorimeter view ("Lego") is an eta-phi map drawn by JSROOT, as the 2D
+  lego of the classic display: on the grid of the calorimeter cells (the
+  coarsest binning of the calorimeters that produced the towers, read from
+  the card), a red (ECAL) and a blue (HCAL) box per cell, with an area
+  proportional to the energy; a circle of the jet radius (`ParameterR` of the
+  jet finder) around each jet; a dashed line at the phi of the missing ET. It
+  follows the checkboxes of the "Collections" tree.
 - The calorimeter and muon endcaps are not drawn in the R-Phi projection.
 - The HTML summary tables are replaced by the "Table" view, linked to the
   other views, and the summary plots by the summary page.
@@ -98,7 +103,9 @@ opened.
   rest of the EVE world is not used) and restores the expanded branches after
   each rebuild; `Main` puts the tree in a vertical splitter and the "Table"
   view below it, leaving the main area and the right column to the graphical
-  views. If the patch fails, the standard layout is shown. The page avoids
+  views. `Lego` draws its canvas anew at each update: `JSROOT.redraw` matches
+  the primitives of a canvas by position, which drops objects when their
+  number changes. If the patch fails, the standard layout is shown. The page avoids
   `fetch()`, which fails with the `rootscheme://` URLs of the Qt6 browser.
 - The particle list uses `REveDataCollection` and `REveTableProxyBuilder`,
   one collection per branch, pointing to the objects of the current entry. A

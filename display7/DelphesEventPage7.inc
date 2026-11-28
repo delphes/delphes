@@ -19,7 +19,10 @@ body { min-height: 100%; margin: 0; overflow: hidden; }
 //   objects) instead of the whole EVE world, and keeps the expanded branches
 //   expanded when a new event is loaded;
 // - the "Table" view (particle list) is placed below the tree, which leaves
-//   the main area and the right column to the graphical views.
+//   the main area and the right column to the graphical views;
+// - the "Lego" view (calorimeter eta-phi map) is drawn anew at each update:
+//   JSROOT.redraw matches the primitives of a canvas by position, which
+//   drops objects when their number changes from one event to the next.
 
 import { connectWebWindow } from 'jsroot/webwindow';
 import { initEVE } from 'rootui5sys/eve7/eve.mjs';
@@ -110,6 +113,24 @@ function customizeLayout(Main, Splitter, SplitterLayoutData) {
   };
 }
 
+function customizeLego(Lego) {
+  const proto = Lego.prototype;
+  const drawFresh = function() {
+    if (!this.controllerIsMapped() || !this.canvas_json) return;
+    const dom = this.byId('legoPlotPlace')?.getDomRef();
+    if (!dom) return;
+    EVE.JSR.cleanup(dom);
+    this.jst_ptr = 1;
+    EVE.JSR.draw(dom, this.canvas_json).then(painter => { this.canv_painter = painter?.getCanvPainter?.(); });
+  };
+  proto.drawHist = drawFresh;
+  proto.endChanges = function() {
+    if (!this.controllerIsMapped()) return;
+    this.canvas_json = EVE.JSR.parse(atob(this.eve_lego.fTitle));
+    drawFresh.call(this);
+  };
+}
+
 initEVE().then(() => connectWebWindow({
   ui5: true,
   openui5libs: 'sap.ui.core'
@@ -126,12 +147,14 @@ initEVE().then(() => connectWebWindow({
     Manifest.load({ manifestUrl: sap.ui.require.toUrl('rootui5/eve7/manifest.json'), async: true }).then(m =>
       Promise.all(Object.keys(m.getEntry('/sap.ui5/dependencies/libs')).map(name => Lib.load({ name })))))
   .then(() => require(['rootui5/eve7/controller/Summary.controller', 'rootui5/eve7/controller/Main.controller',
+                       'rootui5/eve7/controller/Lego.controller',
                        'sap/ui/layout/Splitter', 'sap/ui/layout/SplitterLayoutData']))
-  .then(([Summary, Main, Splitter, SplitterLayoutData]) => {
+  .then(([Summary, Main, Lego, Splitter, SplitterLayoutData]) => {
     customizeTree(Summary);
     customizeLayout(Main, Splitter, SplitterLayoutData);
+    customizeLego(Lego);
   })
-  .catch(err => console.error('Delphes: left panel not customized:', err))
+  .catch(err => console.error('Delphes: web interface not customized:', err))
   .then(() => require(['sap/ui/core/ComponentContainer']))
   .then(([ComponentContainer]) => {
     new ComponentContainer({

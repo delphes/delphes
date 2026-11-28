@@ -19,6 +19,7 @@
 #ifndef DelphesEventDisplay7_h
 #define DelphesEventDisplay7_h
 
+#include <map>
 #include <vector>
 
 #include "Rtypes.h"
@@ -29,7 +30,9 @@ class TAxis;
 class TCanvas;
 class TChain;
 class TH2F;
-class THStack;
+class TList;
+class TString;
+class ExRootConfReader;
 class Delphes3DGeometry;
 class DelphesBranchBase7;
 class DelphesCaloData7;
@@ -109,6 +112,7 @@ private:
   void buildGeometry(Delphes3DGeometry &det3D);
   void buildViews();
   void buildLego(DelphesCaloData7 *calo);
+  void readCaloGrid(ExRootConfReader *confReader, const TString &towerInput);
   void loadEvent();
   void projectEvent();
   void fillLego();
@@ -135,10 +139,16 @@ private:
   ROOT::Experimental::REveScene *legoScene_;
   ROOT::Experimental::REveElement *legoHolder_;
 
-  // lego plot, drawn by JSROOT in the web interface
+  // calorimeter view (eta-phi map), drawn by JSROOT in the web interface
   TCanvas *legoCanvas_;
-  TH2F *legoEcal_, *legoHcal_;
-  THStack *legoStack_;
+  TH2F *legoFrame_;
+  TList *legoGrid_; // grid outlines, kept
+  TList *legoObjects_; // objects of the current event
+  // grid: eta edges, and the phi edges of each eta bin
+  std::vector<Double_t> legoEta_;
+  std::vector<std::vector<Double_t>> legoPhi_;
+  // jet radius of each jet branch (0 if unknown)
+  std::map<const DelphesBranchBase7 *, Double_t> jetRadius_;
 
   DelphesParticleTable7 *table_;
   DelphesSummary7 *summary_;
