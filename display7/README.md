@@ -54,6 +54,14 @@ The "Dark" button in the toolbar switches the interface to a dark theme,
 with a black background in the 3D, R-Phi and Rho-Z views, a dark calorimeter
 view and a dark summary page. The browser remembers the choice.
 
+### Screenshots
+
+The "Screenshot" button of the toolbar saves the open views (3D, R-Phi,
+Rho-Z, Lego) as PNG files in a zip archive. A maximized view has a camera
+button that saves it as a PNG file. The file names contain the sample, the
+event and the time, e.g. `delphes_output_event12_20261128-171825_RPhi.png`.
+They go to the download folder of the browser.
+
 ### Summary page
 
 The "Summary" button opens a second page with, for each branch, the
@@ -124,7 +132,12 @@ opened.
   in dark colours and sends the mode to the summary page. EVE7 calls
   `updateViewerAttributes` on the controllers of a changed viewer, which the
   Lego controller lacks: the error stopped the other updates, so the page
-  skips such controllers. If the patch fails, the standard layout is shown.
+  skips such controllers. The screenshots are taken in the page: a GL view
+  is rendered and its WebGL canvas read in the same task (the drawing buffer
+  is not preserved), over its background colour; the Lego canvas is exported
+  by JSROOT; the zip archive is written by a small store-only encoder. The
+  sample name comes from the title of the navigator element. If the patch
+  fails, the standard layout is shown.
 - In the calorimeter view, everything below the legend is drawn inside the
   JSROOT frame, which handles the tooltips: the grid, the boxes and the
   tooltip cells are `TH2Poly` bins (grid and boxes with zero content and the

@@ -48,6 +48,7 @@
 #include "TLegend.h"
 #include "TLegendEntry.h"
 #include "TList.h"
+#include "TSystem.h"
 #include "TVector2.h"
 
 #include <ROOT/REveCalo.hxx>
@@ -446,6 +447,10 @@ DelphesEventDisplay7::DelphesEventDisplay7(const char *configFile, const char *i
 
   // the event navigation commands, shown as buttons in the web interface
   navigator_ = new DelphesEventNavigator7(this);
+  // the sample, for the names of the screenshots of the web interface
+  TString sample = gSystem->BaseName(inputFile);
+  if(sample.EndsWith(".root")) sample.Remove(sample.Length() - 5);
+  navigator_->SetTitle(sample.Data());
   eveMng_->GetWorld()->AddElement(navigator_);
   eveMng_->GetWorld()->AddCommand("Previous event", "sap-icon://media-rewind", navigator_, "PreviousEvent()");
   eveMng_->GetWorld()->AddCommand("Next event", "sap-icon://media-forward", navigator_, "NextEvent()");

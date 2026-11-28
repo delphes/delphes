@@ -28,7 +28,11 @@ body { min-height: 100%; margin: 0; overflow: hidden; }
 // - a "Dark" toggle button in the toolbar switches the UI5 theme and asks the
 //   display for dark views (DelphesEventNavigator7::SetDarkMode); the choice
 //   is remembered by the browser. A failing viewer update (e.g. a controller
-//   without updateViewerAttributes) no longer stops the other ones.
+//   without updateViewerAttributes) no longer stops the other ones;
+// - screenshots: the "Screenshot" button of the toolbar saves the open views
+//   (3D, RPhi, RhoZ, Lego) as PNG files in a zip archive, and a camera button
+//   saves a maximized view as a PNG file. The names contain the sample, the
+//   event and the time.
 
 import { connectWebWindow } from 'jsroot/webwindow';
 import { initEVE } from 'rootui5sys/eve7/eve.mjs';
@@ -202,6 +206,147 @@ function customizeManager(EveManager) {
   };
 }
 
+// --- screenshots ---
+
+const viewKinds = { 'Default Viewer': '3D', 'RPhi View': 'RPhi', 'RhoZ View': 'RhoZ', 'Lego': 'Lego' };
+
+// "<sample>_event<n>_<yyyymmdd-hhmmss>", from the navigator element
+function screenshotBase(mgr) {
+  const nav = (mgr.commands || []).find(c => c.elementclass === 'DelphesEventNavigator7'),
+        el = nav ? mgr.GetElement(nav.elementid) : null,
+        sample = (el?.fTitle || 'delphes').replace(/[^A-Za-z0-9._-]+/g, '_'),
+        event = /Event (\d+)/.exec(el?.fName || '')?.[1] ?? 'unknown',
+        d = new Date(), p = n => String(n).padStart(2, '0'),
+        time = `${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}`;
+  return `${sample}_event${event}_${time}`;
+}
+
+function base64ToBytes(b64) {
+  const bin = atob(b64), bytes = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; ++i) bytes[i] = bin.charCodeAt(i);
+  return bytes;
+}
+
+// PNG image of a view (GL or Lego controller), as bytes, or null
+async function captureView(ctrl) {
+  const gl = ctrl?.viewer;
+  if (gl?.canvas?.canvasDOM && gl.renderer) {
+    // a WebGL canvas can only be read right after rendering, in the same task;
+    // its background is transparent: draw it over the background colour
+    gl.render();
+    const src = gl.canvas.canvasDOM, out = document.createElement('canvas');
+    out.width = src.width;
+    out.height = src.height;
+    const ctx = out.getContext('2d');
+    ctx.fillStyle = '#' + (gl.bgCol?.getHexString?.() ?? 'ffffff');
+    ctx.fillRect(0, 0, out.width, out.height);
+    ctx.drawImage(src, 0, 0);
+    return base64ToBytes(out.toDataURL('image/png').split(',')[1]);
+  }
+  if (ctrl?.canv_painter) {
+    const url = await ctrl.canv_painter.produceImage(true, 'png');
+    return url ? base64ToBytes(url.split(',')[1]) : null;
+  }
+  return null;
+}
+
+// zip archive (stored, PNG files are already compressed)
+const crcTable = (() => {
+  const t = new Uint32Array(256);
+  for (let n = 0; n < 256; ++n) {
+    let c = n;
+    for (let k = 0; k < 8; ++k) c = (c & 1) ? 0xEDB88320 ^ (c >>> 1) : c >>> 1;
+    t[n] = c >>> 0;
+  }
+  return t;
+})();
+function crc32(bytes) {
+  let c = 0xFFFFFFFF;
+  for (let i = 0; i < bytes.length; ++i) c = crcTable[(c ^ bytes[i]) & 0xFF] ^ (c >>> 8);
+  return (c ^ 0xFFFFFFFF) >>> 0;
+}
+function makeZip(files) {
+  const d = new Date(),
+        time = (d.getHours() << 11) | (d.getMinutes() << 5) | (d.getSeconds() >> 1),
+        date = ((d.getFullYear() - 1980) << 9) | ((d.getMonth() + 1) << 5) | d.getDate(),
+        parts = [], central = [];
+  let offset = 0;
+  const header = (size, fill) => { const b = new Uint8Array(size); fill(new DataView(b.buffer)); return b; };
+  for (const f of files) {
+    const name = new TextEncoder().encode(f.name), crc = crc32(f.data), size = f.data.length;
+    parts.push(header(30, v => {
+      v.setUint32(0, 0x04034b50, true); v.setUint16(4, 20, true); v.setUint16(10, time, true); v.setUint16(12, date, true);
+      v.setUint32(14, crc, true); v.setUint32(18, size, true); v.setUint32(22, size, true); v.setUint16(26, name.length, true);
+    }), name, f.data);
+    central.push(header(46, v => {
+      v.setUint32(0, 0x02014b50, true); v.setUint16(4, 20, true); v.setUint16(6, 20, true); v.setUint16(12, time, true);
+      v.setUint16(14, date, true); v.setUint32(16, crc, true); v.setUint32(20, size, true); v.setUint32(24, size, true);
+      v.setUint16(28, name.length, true); v.setUint32(42, offset, true);
+    }), name);
+    offset += 30 + name.length + size;
+  }
+  const centralSize = central.reduce((n, b) => n + b.length, 0);
+  const end = header(22, v => {
+    v.setUint32(0, 0x06054b50, true); v.setUint16(8, files.length, true); v.setUint16(10, files.length, true);
+    v.setUint32(12, centralSize, true); v.setUint32(16, offset, true);
+  });
+  return new Blob([...parts, ...central, end], { type: 'application/zip' });
+}
+
+function download(blob, name) {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = name;
+  document.body.appendChild(a);
+  a.click();
+  setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 2000);
+}
+
+function customizeScreenshots(Main, Button) {
+  const proto = Main.prototype;
+
+  // main window: all open views in a zip archive
+  const onEveManagerInit = proto.onEveManagerInit;
+  proto.onEveManagerInit = function() {
+    onEveManagerInit.apply(this, arguments);
+    if (this.delphesScreenshotButton || !(this.mgr.commands || []).length) return;
+    const button = new Button({
+      icon: 'sap-icon://camera', text: 'Screenshot', tooltip: 'Save the views as PNG files (zip archive)', type: 'Transparent',
+      press: async () => {
+        const base = screenshotBase(this.mgr), files = [];
+        for (const viewer of this.mgr.FindViewers()) {
+          const kind = viewKinds[viewer.fName];
+          if (!kind || !viewer.ca || !viewer.subscribed || viewer.ca.bIsDestroyed) continue;
+          try {
+            const data = await captureView(viewer.ca.getController());
+            if (data) files.push({ name: `${base}_${kind}.png`, data });
+          } catch (err) {
+            console.error('Delphes: screenshot of', viewer.fName, 'failed:', err);
+          }
+        }
+        if (files.length) download(makeZip(files), `${base}.zip`);
+      }
+    });
+    this.byId('otb1').insertContentRight(button, 0);
+    this.delphesScreenshotButton = button;
+  };
+
+  // maximized view: that view as a PNG file
+  const setToolbarExpandedAction = proto.setToolbarExpandedAction;
+  proto.setToolbarExpandedAction = function(va) {
+    setToolbarExpandedAction.apply(this, arguments);
+    const kind = viewKinds[this.mgr.GetElement(va.eveViewerId)?.fName];
+    if (!kind) return;
+    va.byId('tbar').insertContent(new Button({
+      icon: 'sap-icon://camera', tooltip: 'Save this view as a PNG file', type: 'Transparent',
+      press: async () => {
+        const data = await captureView(va);
+        if (data) download(new Blob([data], { type: 'image/png' }), `${screenshotBase(this.mgr)}_${kind}.png`);
+      }
+    }), 1);
+  };
+}
+
 initEVE().then(() => connectWebWindow({
   ui5: true,
   openui5libs: 'sap.ui.core'
@@ -220,13 +365,14 @@ initEVE().then(() => connectWebWindow({
   .then(() => require(['rootui5/eve7/controller/Summary.controller', 'rootui5/eve7/controller/Main.controller',
                        'rootui5/eve7/controller/Lego.controller',
                        'rootui5/eve7/lib/EveManager',
-                       'sap/ui/layout/Splitter', 'sap/ui/layout/SplitterLayoutData', 'sap/m/ToggleButton']))
-  .then(([Summary, Main, Lego, EveManager, Splitter, SplitterLayoutData, ToggleButton]) => {
+                       'sap/ui/layout/Splitter', 'sap/ui/layout/SplitterLayoutData', 'sap/m/ToggleButton', 'sap/m/Button']))
+  .then(([Summary, Main, Lego, EveManager, Splitter, SplitterLayoutData, ToggleButton, Button]) => {
     customizeManager(EveManager);
     customizeTree(Summary);
     customizeLayout(Main, Splitter, SplitterLayoutData);
     customizeLego(Lego);
     customizeTheme(Main, ToggleButton);
+    customizeScreenshots(Main, Button);
   })
   .catch(err => console.error('Delphes: web interface not customized:', err))
   .then(() => require(['sap/ui/core/ComponentContainer']))
