@@ -118,6 +118,31 @@ delphesDisplay7->FillSummary();  // fill the sample distributions now
 With `root --web=server`, the address of the page is printed when it is
 opened.
 
+## Tests
+
+`tests/display7` holds the tests of the display (pytest, with the CMake
+build installed, e.g. in `install/`):
+
+```
+LD_LIBRARY_PATH=$PWD/install/lib python -m pytest tests/display7
+```
+
+- `test_cli.py`: options and error messages of `DelphesEventDisplay`;
+- `test_geometry.py`: detector read from the card (`Delphes3DGeometry`,
+  calorimeters found in the cards);
+- `test_display_model.py`: the display created in the test process, checked
+  through its EVE scenes against the Delphes tree (collections and their
+  entries, navigation, showing and hiding, the JSON of the calorimeter view,
+  dark mode);
+- `test_cards_smoke.py`: the program starts with the cards of `cards/`;
+- `test_web_ui.py`: the web interface in a headless Chromium (Playwright:
+  `pip install playwright; playwright install chromium`), from the tree to
+  the screenshots, the help, the summary page and "Quit".
+
+The sample is made from `tests/data/test.hepmc2` with the CMS card. The tests
+are skipped when the display is not built (no ROOT EVE7) or, for
+`test_web_ui.py`, without Playwright.
+
 ## Differences with the classic display
 
 - Missing transverse energy is a dashed line whose length is proportional to
