@@ -5,9 +5,12 @@ It sits next to the classic EVE display in `display/` and does not replace it.
 
 ## Requirements
 
-ROOT built with `root7` and `webgui` (it provides `libROOTEve`).
-CMake builds `libDelphesDisplay7` and the `DelphesEventDisplay` program only
-when `ROOT::ROOTEve` is available.
+ROOT 6.32 or later, built with `root7` and `webgui` (it provides
+`libROOTEve`). With the ROOT packages of Fedora, install `root-graf3d-eve7`
+(and `root-gui-qt6webdisplay` for the Qt6 window). CMake builds
+`libDelphesDisplay7` and the `DelphesEventDisplay` program only when the
+EVE7, web display and HTTP libraries of ROOT and their headers are found
+(it prints whether it builds the display).
 The legacy `./configure && make` build does not build it yet.
 
 ## Usage

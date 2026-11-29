@@ -34,6 +34,25 @@ set(CMAKE_MODULE_PATH ${CMAKE_MODULE_PATH} "${CMAKE_SOURCE_DIR}/cmake")
 find_package(ROOT REQUIRED COMPONENTS EG Eve Gui GuiHtml OPTIONAL_COMPONENTS ROOTEve ROOTWebDisplay RHTTP)
 set(CMAKE_CXX_STANDARD ${ROOT_CXX_STANDARD})
 
+# EVE7 (web-based) event display, if ROOT was built with root7 and webgui.
+# Split ROOT packages (e.g. Fedora) declare the targets of all libraries, even
+# those not installed: also look for the files.
+set(DELPHES_EVE7 OFF)
+if(TARGET ROOT::ROOTEve AND TARGET ROOT::ROOTWebDisplay AND TARGET ROOT::RHTTP)
+  find_path(ROOT_EVE7_INCLUDE_DIR ROOT/REveManager.hxx HINTS ${ROOT_INCLUDE_DIRS} NO_DEFAULT_PATH)
+  find_library(ROOT_EVE7_LIBRARY ROOTEve HINTS ${ROOT_LIBRARY_DIR} NO_DEFAULT_PATH)
+  find_library(ROOT_WEBDISPLAY_LIBRARY ROOTWebDisplay HINTS ${ROOT_LIBRARY_DIR} NO_DEFAULT_PATH)
+  find_library(ROOT_RHTTP_LIBRARY RHTTP HINTS ${ROOT_LIBRARY_DIR} NO_DEFAULT_PATH)
+  if(ROOT_EVE7_INCLUDE_DIR AND ROOT_EVE7_LIBRARY AND ROOT_WEBDISPLAY_LIBRARY AND ROOT_RHTTP_LIBRARY)
+    set(DELPHES_EVE7 ON)
+  endif()
+endif()
+if(DELPHES_EVE7)
+  message(STATUS "ROOT EVE7 found: building the web-based event display (display7)")
+else()
+  message(STATUS "ROOT EVE7 not found: the web-based event display (display7) is not built")
+endif()
+
 # Declare Pythia8 dependancy
 find_package(Pythia8)
 if(PYTHIA8_FOUND)
@@ -58,8 +77,7 @@ set(DelphesExternals_INCLUDE_DIR ${CMAKE_SOURCE_DIR}/external)
 add_subdirectory(classes)
 add_subdirectory(converters)
 add_subdirectory(display)
-# EVE7 (web-based) event display, only if ROOT was built with root7 and webgui
-if(TARGET ROOT::ROOTEve)
+if(DELPHES_EVE7)
   add_subdirectory(display7)
 endif()
 add_subdirectory(examples)
@@ -93,7 +111,7 @@ target_link_libraries(DelphesDisplay PUBLIC Delphes ROOT::Geom ROOT::Graf3d ROOT
 
 install(TARGETS Delphes DelphesDisplay DESTINATION lib)
 
-if(TARGET ROOT::ROOTEve)
+if(DELPHES_EVE7)
   add_library(DelphesDisplay7 SHARED
     $<TARGET_OBJECTS:display7>
   )

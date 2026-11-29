@@ -440,6 +440,15 @@ std::vector<Double_t> binEdges(const TAxis *axis)
   for(Int_t i = 1; i <= axis->GetNbins() + 1; ++i) edges.push_back(axis->GetBinLowEdge(i));
   return edges;
 }
+
+// canvas without graphics, only used to produce the JSON of the calorimeter
+// view; TCanvas(kFALSE) has no list of primitives (TPad::Add, which creates
+// it, needs ROOT 6.34). No ClassDef: it streams as a TCanvas.
+class DelphesLegoCanvas : public TCanvas
+{
+public:
+  DelphesLegoCanvas() : TCanvas(kFALSE) { fPrimitives = new TList; }
+};
 } // namespace
 
 DelphesEventDisplay7::DelphesEventDisplay7(const char *configFile, const char *inputFile, Delphes3DGeometry &det3D) :
@@ -858,8 +867,7 @@ void DelphesEventDisplay7::buildLego(DelphesCaloData7 *calo)
   }
   legoGrid_->Add(grid);
 
-  // canvas without graphics, only used to produce the JSON
-  legoCanvas_ = new TCanvas(kFALSE);
+  legoCanvas_ = new DelphesLegoCanvas;
   legoCanvas_->SetName("DelphesLegoCanvas");
   legoCanvas_->SetTitle("Delphes calorimeter view");
   legoCanvas_->SetMargin(0.11, 0.02, 0.14, 0.15);
@@ -903,9 +911,8 @@ void DelphesEventDisplay7::fillLego()
 {
   if(!legoHolder_ || !caloBranch_) return;
 
-  // (the list of primitives of a canvas without graphics is created by Add)
-  if(TList *primitives = legoCanvas_->GetListOfPrimitives()) primitives->Clear();
-  auto draw = [this](TObject *obj, Option_t *option) { legoCanvas_->Add(obj, option, kFALSE); };
+  legoCanvas_->GetListOfPrimitives()->Clear();
+  auto draw = [this](TObject *obj, Option_t *option) { legoCanvas_->GetListOfPrimitives()->Add(obj, option); };
   legoObjects_->Delete();
   auto own = [this](TObject *obj) { legoObjects_->Add(obj); return obj; };
 

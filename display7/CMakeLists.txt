@@ -1,4 +1,4 @@
-# EVE7 (web-based) event display, built when ROOT provides the ROOTEve library
+# EVE7 (web-based) event display, built when ROOT provides EVE7 (see DELPHES_EVE7)
 
 include_directories(
   ${CMAKE_SOURCE_DIR}
