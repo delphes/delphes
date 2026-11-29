@@ -39,8 +39,16 @@ html.delphesDark .eveTableCellUnfiltered { color: #8c8c8c; }
 // - Help > User Guide opens a guide of the display, Help > Contact points to
 //   the Delphes support (GitHub issue tracker).
 
+import { source_dir } from 'jsroot/core';
 import { connectWebWindow } from 'jsroot/webwindow';
 import { initEVE } from 'rootui5sys/eve7/eve.mjs';
+
+// OpenUI5 1.118 replaced the core functions loading libraries and applying
+// themes by modules (ROOT 6.32 has OpenUI5 1.98)
+function ui5AtLeast(minor) {
+  const [major, min] = (sap.ui.version || '1.0').split('.').map(Number);
+  return major > 1 || min >= minor;
+}
 
 function findScene(elements, name) {
   for (const el of elements || []) {
@@ -141,6 +149,14 @@ function customizeLego(Lego) {
     EVE.JSR.draw(dom, this.canvas_json).then(painter => { this.canv_painter = painter?.getCanvPainter?.(); });
   };
   proto.drawHist = drawFresh;
+  // the Lego view of older EVE7 versions (ROOT 6.32) has placeholder contents
+  const setupManagerAndViewType = proto.setupManagerAndViewType;
+  proto.setupManagerAndViewType = function() {
+    setupManagerAndViewType.apply(this, arguments);
+    this.byId('titleLabel')?.setText('Lego');
+    this.byId('legoX')?.setVisible(false);
+    this.byId('legoPanel')?.getHeaderToolbar()?.setVisible(false);
+  };
   // maximized: replace the buttons by "Back", as for the other views
   const onViewObjectMatched = proto.onViewObjectMatched;
   proto.onViewObjectMatched = function() {
@@ -163,11 +179,26 @@ function customizeTheme(Main, ToggleButton) {
     } catch (e) { return null; }
   };
   const store = dark => { try { localStorage.setItem(key, dark ? '1' : '0'); } catch (e) {} };
-  const applyTheme = dark => {
-    const theme = dark ? 'sap_fiori_3_dark' : 'sap_fiori_3';
-    document.documentElement.classList.toggle('delphesDark', dark);
-    sap.ui.require(['sap/ui/core/Theming'], Theming => Theming.setTheme(theme), () => sap.ui.getCore().applyTheme(theme));
-  };
+  // the dark UI5 theme is not in all OpenUI5 versions of ROOT (e.g. the one
+  // bundled with 6.32): then dark mode only applies to the views; the probe loads the theme
+  // stylesheet without applying it (media "not all")
+  let darkTheme = null;
+  const hasDarkTheme = () => darkTheme ??= new Promise(resolve => {
+    const link = document.createElement('link');
+    link.rel = 'stylesheet';
+    link.media = 'not all';
+    link.href = sap.ui.require.toUrl('sap/ui/core/themes/sap_fiori_3_dark/library.css');
+    link.onload = () => { link.remove(); resolve(true); };
+    link.onerror = () => { link.remove(); resolve(false); };
+    document.head.appendChild(link);
+  });
+  const applyTheme = dark => hasDarkTheme().then(available => {
+    const on = dark && available;
+    const theme = on ? 'sap_fiori_3_dark' : 'sap_fiori_3';
+    document.documentElement.classList.toggle('delphesDark', on);
+    if (ui5AtLeast(118)) sap.ui.require(['sap/ui/core/Theming'], Theming => Theming.setTheme(theme));
+    else sap.ui.getCore().applyTheme(theme);
+  });
 
   const proto = Main.prototype;
   const onEveManagerInit = proto.onEveManagerInit;
@@ -466,7 +497,8 @@ function customizeHelp(Main, Dialog, FormattedText, Button) {
   };
 }
 
-initEVE().then(() => connectWebWindow({
+// (initEVE takes the JSROOT directory up to ROOT 6.34, and ignores it later)
+initEVE(source_dir).then(() => connectWebWindow({
   ui5: true,
   openui5libs: 'sap.ui.core'
 })).then(handle => {
@@ -478,9 +510,11 @@ initEVE().then(() => connectWebWindow({
   // (to customize it before the component creates its views)
   const require = modules => new Promise((resolve, reject) => sap.ui.require(modules, (...m) => resolve(m), reject));
   // (no fetch(): it fails with the rootscheme:// URLs of the Qt6 browser)
-  require(['sap/ui/core/Lib', 'sap/ui/core/Manifest']).then(([Lib, Manifest]) =>
+  const loadLibrary = name => ui5AtLeast(118) ? require(['sap/ui/core/Lib']).then(([Lib]) => Lib.load({ name }))
+                                               : sap.ui.getCore().loadLibrary(name, { async: true });
+  require(['sap/ui/core/Manifest']).then(([Manifest]) =>
     Manifest.load({ manifestUrl: sap.ui.require.toUrl('rootui5/eve7/manifest.json'), async: true }).then(m =>
-      Promise.all(Object.keys(m.getEntry('/sap.ui5/dependencies/libs')).map(name => Lib.load({ name })))))
+      Promise.all(Object.keys(m.getEntry('/sap.ui5/dependencies/libs')).map(loadLibrary))))
   .then(() => require(['rootui5/eve7/controller/Summary.controller', 'rootui5/eve7/controller/Main.controller',
                        'rootui5/eve7/controller/Lego.controller',
                        'rootui5/eve7/lib/EveManager',

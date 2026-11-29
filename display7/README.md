@@ -6,7 +6,7 @@ It sits next to the classic EVE display in `display/` and does not replace it.
 ## Requirements
 
 ROOT 6.32 or later, built with `root7` and `webgui` (it provides
-`libROOTEve`). With the ROOT packages of Fedora, install `root-graf3d-eve7`
+`libROOTEve`); tested with ROOT 6.32 and 6.40. With the ROOT packages of Fedora, install `root-graf3d-eve7`
 (and `root-gui-qt6webdisplay` for the Qt6 window). CMake builds
 `libDelphesDisplay7` and the `DelphesEventDisplay` program only when the
 EVE7, web display and HTTP libraries of ROOT and their headers are found
@@ -81,7 +81,9 @@ Hovering an object in a view shows the first columns as a tooltip.
 
 The "Dark" button in the toolbar switches the interface to a dark theme,
 with a black background in the 3D, R-Phi and Rho-Z views, a dark calorimeter
-view and a dark summary page. The browser remembers the choice.
+view and a dark summary page. The browser remembers the choice. If the
+OpenUI5 of ROOT has no dark theme (e.g. the one bundled with ROOT 6.32), only
+the views and the summary page turn dark.
 
 ### Screenshots
 
