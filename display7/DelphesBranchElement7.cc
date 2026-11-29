@@ -196,6 +196,17 @@ void DelphesBranchElement7<REveTrackList>::ReadBranch()
     data_->AddElement(eveTrack);
     items_.push_back(eveTrack);
     eveTrack->MakeTrack();
+    // a particle produced outside the propagator volume (e.g. a decay in
+    // flight beyond the tracker) has no point: its projections, which copy
+    // the points of the track, would also have none, and
+    // REveTrackProjected::WriteCoreJson then sends render data without
+    // offset nor function, which breaks the binary stream of the scene in
+    // the browser ("offset mismatch"). Its vertex as only point draws nothing.
+    if(eveTrack->GetSize() == 0)
+    {
+      const auto &vertex = eveTrack->GetVertex();
+      eveTrack->SetNextPoint(vertex.fX, vertex.fY, vertex.fZ);
+    }
   };
 
   if(type == "Track")
