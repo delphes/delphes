@@ -1540,7 +1540,7 @@ void ARCTracing::Process()
         for(map<int, vector<double> >::const_iterator it = works[i].hits.begin(); it != works[i].hits.end(); ++it)
           pooled[it->first].insert(pooled[it->first].end(), it->second.begin(), it->second.end());
 
-  // pass 2: reconstruction and particle identification, track by track, against the pooled hits of its cell
+  // pass 2: reconstruction of the rings, track by track, against the pooled hits of its cell
   for(size_t iw = 0; iw < works.size(); ++iw)
   {
     ARCTracingWork &w = works[iw];

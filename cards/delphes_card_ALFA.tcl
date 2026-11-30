@@ -6,7 +6,7 @@
 set RandomSeed 123
 
 #####################################################################
-# FCC-ee ALFA detector model  (ALFA_o1_v01-like, with ARC PID)
+# FCC-ee ALFA detector model  (ALFA_o1_v01-like, with the ARC)
 #
 # Derived from the IDEA card. Tracker, ARC and ECAL numbers follow the
 # ALFA full simulation in k4geo (FCCee/ALFA/compact/ALFA_o1_v01) and the
@@ -702,7 +702,7 @@ module Efficiency PhotonEfficiency {
   set EfficiencyFormula {
         (energy < 2.0)                                        * (0.000)+
         (energy >= 2.0) * (abs(eta) <= 0.92)                  * (0.99) +
-        (energy >= 2.0) * (abs(eta) >0.88 && abs(eta) <= 3.0) * (0.99) +
+        (energy >= 2.0) * (abs(eta) > 0.92 && abs(eta) <= 3.0) * (0.99) +
         (abs(eta) > 3.0)                                      * (0.000)
   }
 }
@@ -763,7 +763,7 @@ module Efficiency ElectronEfficiency {
   set EfficiencyFormula {
         (energy < 2.0)                                         * (0.000)+
         (energy >= 2.0) * (abs(eta) <= 0.92)                   * (0.99) +
-        (energy >= 2.0) * (abs(eta) >0.88 && abs(eta) <= 3.0)  * (0.99) +
+        (energy >= 2.0) * (abs(eta) > 0.92 && abs(eta) <= 3.0)  * (0.99) +
         (abs(eta) > 3.0)                                       * (0.000)
   }
 }
@@ -799,7 +799,7 @@ module Efficiency MuonEfficiency {
   set EfficiencyFormula {
         (energy < 2.0)                                         * (0.000)+
         (energy >= 2.0) * (abs(eta) <= 0.92)                   * (0.99) +
-        (energy >= 2.0) * (abs(eta) >0.88 && abs(eta) <= 3.0)  * (0.99) +
+        (energy >= 2.0) * (abs(eta) > 0.92 && abs(eta) <= 3.0)  * (0.99) +
         (abs(eta) > 3.0)                                       * (0.000)
   }
 }
