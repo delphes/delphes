@@ -93,12 +93,14 @@ public:
     double aeroZ, aeroHalf; // aerogel slab
     double phi0, zmin, zmax, apothem; // hexagonal cell: vertex direction, axial extent, apothem (at zmin in the barrel)
     double phiAxis, zAxis; // for the barrel pre-selection
+    double hexCos[3], hexSin[3]; // normals of the hexagon sides (from phi0)
   };
 
   // helix from the production vertex, parametrised by the transverse path length sT (mm)
   struct Helix
   {
     double x0, y0, z0, phi0, rc, q, pt, pz, p;
+    double c0, s0; // cosine and sine of phi0
     bool straight;
     void Point(double sT, double *P, double *T) const;
   };
@@ -107,7 +109,7 @@ public:
   {
     Table n, abs, ray;
     double indexScale, thickness;
-    std::vector<double> gridE, gridN, gridW; // energy grid for the yield integral and the energy sampling
+    std::vector<double> gridE, gridN, gridW, gridInvN2; // energy grid for the yield integral and the energy sampling
   };
 
   struct Photon
@@ -129,8 +131,8 @@ private:
 
   void ToLocal(const Cell &c, const double *P, double *L) const;
   void VecToLocal(const Cell &c, const double *V, double *L) const;
-  bool InHex(double x, double y, double a, double phi0) const;
-  double HexDist(double x, double y, double a, double phi0) const;
+  bool InHex(double x, double y, double a, const Cell &c) const;
+  double HexDist(double x, double y, double a, const Cell &c) const;
   const Cell *FindCell(const Helix &h, double &sTentry) const;
   double SolvePlane(const Helix &h, const Cell &c, double zloc, double sT0, bool &ok) const;
   double SolveSphere(const Helix &h, const Cell &c, double sT0, bool &ok) const;

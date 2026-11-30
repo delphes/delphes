@@ -196,6 +196,12 @@ void ARCTracing::AddCell(int region, const double *raw)
   c.aeroHalf = raw[k++];
   k++; // aerogel radius
   c.phi0 = raw[k++];
+  for(int i = 0; i < 3; ++i)
+  {
+    double ang = (c.phi0 + 30.0 + 60.0 * i) * kDeg;
+    c.hexCos[i] = cos(ang);
+    c.hexSin[i] = sin(ang);
+  }
   c.zmin = raw[k++];
   c.zmax = raw[k++];
   c.apothem = raw[k++];
@@ -533,11 +539,13 @@ void ARCTracing::BuildGrid(Radiator &r, const Table &pde, const Table &refl)
   r.gridE.resize(N);
   r.gridN.resize(N);
   r.gridW.resize(N);
+  r.gridInvN2.resize(N);
   for(int i = 0; i < N; ++i)
   {
     double e = emin + (emax - emin) * i / (N - 1.0);
     r.gridE[i] = e;
     r.gridN[i] = 1.0 + r.indexScale * (r.n.Eval(e) - 1.0);
+    r.gridInvN2[i] = 1.0 / (r.gridN[i] * r.gridN[i]);
     r.gridW[i] = fPDEScale * pde.Eval(e) * (refl.Ok() ? refl.Eval(e) : 1.0);
   }
 }
@@ -548,10 +556,13 @@ double ARCTracing::Yield(const Radiator &r, double beta, vector<double> *cdf) co
   const size_t N = r.gridE.size();
   double sum = 0.0;
   if(cdf) cdf->assign(N, 0.0);
+  const double ib2 = 1.0 / (beta * beta);
+  double w0 = max(1.0 - r.gridInvN2[0] * ib2, 0.0) * r.gridW[0];
   for(size_t i = 1; i < N; ++i)
   {
-    double s0 = 1.0 - 1.0 / pow(r.gridN[i - 1] * beta, 2), s1 = 1.0 - 1.0 / pow(r.gridN[i] * beta, 2);
-    double f = 0.5 * (max(s0, 0.0) * r.gridW[i - 1] + max(s1, 0.0) * r.gridW[i]) * (r.gridE[i] - r.gridE[i - 1]);
+    double w1 = max(1.0 - r.gridInvN2[i] * ib2, 0.0) * r.gridW[i];
+    double f = 0.5 * (w0 + w1) * (r.gridE[i] - r.gridE[i - 1]);
+    w0 = w1;
     sum += f;
     if(cdf) (*cdf)[i] = sum;
   }
@@ -739,8 +750,8 @@ void ARCTracing::Helix::Point(double sT, double *P, double *T) const
   double c, s;
   if(straight)
   {
-    c = cos(phi0);
-    s = sin(phi0);
+    c = c0;
+    s = s0;
     P[0] = x0 + sT * c;
     P[1] = y0 + sT * s;
   }
@@ -749,8 +760,8 @@ void ARCTracing::Helix::Point(double sT, double *P, double *T) const
     double psi = -q * sT / rc;
     c = cos(phi0 + psi);
     s = sin(phi0 + psi);
-    P[0] = x0 + (rc / -q) * (s - sin(phi0));
-    P[1] = y0 + (rc / -q) * (-c + cos(phi0));
+    P[0] = x0 + (rc / -q) * (s - s0);
+    P[1] = y0 + (rc / -q) * (-c + c0);
   }
   P[2] = z0 + sT * pz / pt;
   T[0] = pt * c / p;
@@ -773,20 +784,19 @@ void ARCTracing::VecToLocal(const Cell &c, const double *V, double *L) const
   L[2] = Dot(V, c.ez);
 }
 
-double ARCTracing::HexDist(double x, double y, double a, double phi0) const
+double ARCTracing::HexDist(double x, double y, double a, const Cell &c) const
 {
   double d = 0.0;
   for(int k = 0; k < 3; ++k)
   {
-    double ang = (phi0 + 30.0 + 60.0 * k) * kDeg;
-    d = max(d, fabs(x * cos(ang) + y * sin(ang)) / a);
+    d = max(d, fabs(x * c.hexCos[k] + y * c.hexSin[k]) / a);
   }
   return d;
 }
 
-bool ARCTracing::InHex(double x, double y, double a, double phi0) const
+bool ARCTracing::InHex(double x, double y, double a, const Cell &c) const
 {
-  return HexDist(x, y, a, phi0) <= 1.0;
+  return HexDist(x, y, a, c) <= 1.0;
 }
 
 //------------------------------------------------------------------------------
@@ -797,7 +807,7 @@ double ARCTracing::SolveRadius(const Helix &h, double r, bool &ok) const
   ok = false;
   double P[3], T[3];
   // straight-line estimate: |X0_T + s u_T| = r
-  double ux = cos(h.phi0), uy = sin(h.phi0);
+  double ux = h.c0, uy = h.s0;
   double b = h.x0 * ux + h.y0 * uy, c = h.x0 * h.x0 + h.y0 * h.y0 - r * r;
   double disc = b * b - c;
   if(disc < 0) return 0.0;
@@ -918,14 +928,14 @@ const ARCTracing::Cell *ARCTracing::FindCell(const Helix &h, double &sTentry) co
       if(fabs(dphi) > 0.25 || fabs(P[2] - c.zAxis) > 320.0) continue;
       ToLocal(c, P, L);
       if(L[2] < 0.5 * c.zmin) continue;
-      double d = HexDist(L[0], L[1], c.apothem * L[2] / c.zmin, c.phi0);
+      double d = HexDist(L[0], L[1], c.apothem * L[2] / c.zmin, c);
       if(d < bestD) { bestD = d; best = &c; }
     }
     else
     {
       if(c.side != side) continue;
       ToLocal(c, P, L);
-      double d = HexDist(L[0], L[1], c.apothem, c.phi0);
+      double d = HexDist(L[0], L[1], c.apothem, c);
       if(d < bestD) { bestD = d; best = &c; }
     }
   }
@@ -1005,11 +1015,10 @@ bool ARCTracing::TracePhoton(const Cell &c0, int rad, double beta, double *P, do
 {
   const Cell *cp = &c0; // the cell whose mirror and sensor the photon reaches (c0 unless MultiCell sends it to a neighbour)
   const Cell &c = c0;
-  const Radiator &r = fRad[rad];
   auto lost = [&](int why) { if(fCount) ++fLoss[rad][why]; return false; };
-  double nE = 1.0 + r.indexScale * (r.n.Eval(energy) - 1.0);
   double nGas = 1.0 + fRad[kGas].indexScale * (fRad[kGas].n.Eval(energy) - 1.0);
   double nAero = 1.0 + fRad[kAerogel].indexScale * (fRad[kAerogel].n.Eval(energy) - 1.0);
+  double nE = rad == kGas ? nGas : nAero;
   double cosT = 1.0 / (nE * beta);
   if(cosT >= 1.0) return lost(0);
   double sinT = sqrt(1.0 - cosT * cosT), phi = gRandom->Uniform(0.0, TMath::TwoPi());
@@ -1070,7 +1079,7 @@ bool ARCTracing::TracePhoton(const Cell &c0, int rad, double beta, double *P, do
     else
     {
       double aM = c.region == kBarrel ? c.apothem * M[2] / c.zmin : c.apothem;
-      if(M[2] < c.zmin || !InHex(M[0], M[1], aM, c.phi0) || (M[2] - c.C[2]) < fMirrorCapCos * c.R) ownWhy = 7;
+      if(M[2] < c.zmin || !InHex(M[0], M[1], aM, c) || (M[2] - c.C[2]) < fMirrorCapCos * c.R) ownWhy = 7;
     }
     if(ownWhy)
     {
@@ -1095,7 +1104,7 @@ bool ARCTracing::TracePhoton(const Cell &c0, int rad, double beta, double *P, do
         if(dn <= 0 || dn >= bestD) continue;
         double Mn[3] = {Qn[0] + dn * kn[0], Qn[1] + dn * kn[1], Qn[2] + dn * kn[2]};
         double aMn = n.region == kBarrel ? n.apothem * Mn[2] / n.zmin : n.apothem;
-        if(Mn[2] < n.zmin || !InHex(Mn[0], Mn[1], aMn, n.phi0) || (Mn[2] - n.C[2]) < fMirrorCapCos * n.R) continue;
+        if(Mn[2] < n.zmin || !InHex(Mn[0], Mn[1], aMn, n) || (Mn[2] - n.C[2]) < fMirrorCapCos * n.R) continue;
         nb = &n; bestD = dn;
         for(int i = 0; i < 3; ++i) { Qb[i] = Qn[i]; kb[i] = kn[i]; M[i] = Mn[i]; }
       }
@@ -1188,6 +1197,7 @@ bool ARCTracing::TracePhoton(const Cell &c0, int rad, double beta, double *P, do
 double ARCTracing::RecoAngle(const Cell &c, const double *E, const double *T, const double *D, int rad) const
 {
   double e1[3] = {E[0] - c.C[0], E[1] - c.C[1], E[2] - c.C[2]};
+  const double eNorm = Norm(e1);
   Unit(e1);
   double dc[3] = {D[0] - c.C[0], D[1] - c.C[1], D[2] - c.C[2]};
   double p1 = Dot(dc, e1);
@@ -1196,30 +1206,39 @@ double ARCTracing::RecoAngle(const Cell &c, const double *E, const double *T, co
   double e2[3] = {w[0], w[1], w[2]};
   Unit(e2);
   double betaD = atan2(Dot(dc, e2), p1);
-  auto f = [&](double al, double *M) {
-    double tv[3];
-    for(int i = 0; i < 3; ++i)
-    {
-      M[i] = c.C[i] + c.R * (cos(al) * e1[i] + sin(al) * e2[i]);
-      tv[i] = -sin(al) * e1[i] + cos(al) * e2[i];
-    }
-    double a[3] = {E[0] - M[0], E[1] - M[1], E[2] - M[2]}, b[3] = {D[0] - M[0], D[1] - M[1], D[2] - M[2]};
-    Unit(a);
-    Unit(b);
-    double s[3] = {a[0] + b[0], a[1] + b[1], a[2] + b[2]};
-    return Dot(s, tv);
+  // In the plane of C, E and D, in units of the angle al from e1: E = (e, 0), D = (p1, p2), M = R (cos al, sin al). The reflection law
+  // is f(al) = [unit(E - M) + unit(D - M)] . tangent = 0, with (E - M) . t = -e sin al and (D - M) . t = p2 cos al - p1 sin al.
+  const double R2 = c.R * c.R, eLen = eNorm, p2 = Dot(dc, e2), d2 = p1 * p1 + p2 * p2;
+  auto f = [&](double ca, double sa, double *df) {
+    double qa = eLen * eLen + R2 - 2.0 * eLen * c.R * ca, qb = d2 + R2 - 2.0 * c.R * (p1 * ca + p2 * sa);
+    double ia = 1.0 / sqrt(qa), ib = 1.0 / sqrt(qb), na = -eLen * sa, nb = p2 * ca - p1 * sa;
+    // d(qa)/d(al) = -2 R na, d(qb)/d(al) = -2 R nb
+    if(df) *df = -eLen * ca * ia + na * na * c.R * ia * ia * ia - (p2 * sa + p1 * ca) * ib + nb * nb * c.R * ib * ib * ib;
+    return na * ia + nb * ib;
   };
-  double M[3], lo = 0.0, hi = betaD, flo = f(lo, M);
-  // the reflection point must lie between the two ends of the arc: without a sign change there is no specular solution in
-  // [0, betaD] and the bisection would stop at an end point (a meaningless direction, angles up to pi)
-  if((f(hi, M) > 0) == (flo > 0)) return -1.0;
-  for(int it = 0; it < 45; ++it)
+  // the reflection point must lie between the two ends of the arc: without a sign change there is no specular solution in [0, betaD]
+  double lo = 0.0, hi = betaD, flo = f(1.0, 0.0, 0);
+  if((f(cos(hi), sin(hi), 0) > 0) == (flo > 0)) return -1.0;
+  // Newton from the small-angle solution, kept inside the bracket (bisection step otherwise)
+  double a0 = fabs(c.R - eLen), b0 = sqrt((p1 - c.R) * (p1 - c.R) + p2 * p2);
+  double den = eLen * b0 + p1 * a0, al = den > 0 ? p2 * a0 / den : 0.5 * hi;
+  if(!(al > lo && al < hi)) al = 0.5 * (lo + hi);
+  double ca = cos(al), sa = sin(al);
+  for(int it = 0; it < 60; ++it)
   {
-    double mid = 0.5 * (lo + hi), fm = f(mid, M);
-    if((fm > 0) == (flo > 0)) { lo = mid; flo = fm; }
-    else hi = mid;
+    double df, fm = f(ca, sa, &df);
+    if((fm > 0) == (flo > 0)) lo = al;
+    else hi = al;
+    double next = df != 0.0 ? al - fm / df : lo;
+    if(!(next > lo && next < hi)) next = 0.5 * (lo + hi);
+    double step = next - al;
+    al = next;
+    ca = cos(al);
+    sa = sin(al);
+    if(fabs(step) < 1e-13) break;
   }
-  f(0.5 * (lo + hi), M);
+  double M[3];
+  for(int i = 0; i < 3; ++i) M[i] = c.C[i] + c.R * (ca * e1[i] + sa * e2[i]);
   double k[3] = {M[0] - E[0], M[1] - E[1], M[2] - E[2]};
   Unit(k);
   double Tn[3] = {T[0], T[1], T[2]};
@@ -1336,6 +1355,8 @@ void ARCTracing::Process()
       h.pz = mom.Pz();
       h.p = mom.P();
       h.phi0 = mom.Phi();
+      h.c0 = cos(h.phi0);
+      h.s0 = sin(h.phi0);
       h.q = charge;
       h.straight = (fabs(fBz) < 1e-6 || charge == 0.0);
       h.rc = h.straight ? 1e12 : h.pt / (0.3 * fabs(fBz)) * 1000.0;
@@ -1365,7 +1386,7 @@ void ARCTracing::Process()
         hTrue.Point(sM, Pm, Tm);
         ToLocal(c, Pm, Lm);
         double aM = c.region == kBarrel ? c.apothem * Lm[2] / c.zmin : c.apothem;
-        if(!InHex(Lm[0], Lm[1], aM, c.phi0))
+        if(!InHex(Lm[0], Lm[1], aM, c))
         {
           for(int j : fNeighbours[&c - &fCells[0]])
           {
@@ -1376,7 +1397,7 @@ void ARCTracing::Process()
             hTrue.Point(sn, Pm, Tm);
             ToLocal(n, Pm, Lm);
             double an = n.region == kBarrel ? n.apothem * Lm[2] / n.zmin : n.apothem;
-            if(Lm[2] >= n.zmin && InHex(Lm[0], Lm[1], an, n.phi0)) { sM = sn; break; }
+            if(Lm[2] >= n.zmin && InHex(Lm[0], Lm[1], an, n)) { sM = sn; break; }
           }
         }
       }
@@ -1572,12 +1593,11 @@ void ARCTracing::Process()
       }
 
       // acceptance of the optics for the hypotheses: from this track's photons, or from test photons at the hypothesis beta
-      auto acceptance = [&](int rad, double betaH) {
+      auto acceptance = [&](int rad, double betaH, double yield, const vector<double> &cdf) {
         if(nGen[rad] >= 10) return double(nDet[rad]) / nGen[rad];
         if(!pathOk) return 0.0;
         RandomSwap rs(fTestRandom);
-        vector<double> cdf;
-        if(Yield(fRad[rad], betaH, &cdf) <= 0) return 0.0;
+        if(yield <= 0) return 0.0;
         int nt = 0, nd = 0;
         double Llow = rad == kGas ? (sLow[1] - sLow[0]) : 0.0, lowFrac = Llow / (Llow + sLim[rad][1] - sLim[rad][0]);
         for(; nt < 20; ++nt)
@@ -1595,13 +1615,12 @@ void ARCTracing::Process()
       // expected reconstructed angle of a hypothesis: test photons at betaH emitted along the reconstructed helix, traced through the
       // cell and reconstructed exactly as the hits; the clipped mean of the detected ones (as a measured ring), their single-photon
       // spread in sig1 and their number in nUsed (-1 if fewer than 5 are detected)
-      auto expectedAngle = [&](int rad, double betaH, double &sig1, int &nUsed) {
+      auto expectedAngle = [&](int rad, double betaH, double yield, const vector<double> &cdf, double &sig1, int &nUsed) {
         sig1 = -1.0;
         nUsed = 0;
         RandomSwap rs(fTestRandom);
         if(!recoOk[rad]) return -1.0;
-        vector<double> cdf;
-        if(Yield(fRad[rad], betaH, &cdf) <= 0) return -1.0;
+        if(yield <= 0) return -1.0;
         double Llow = rad == kGas ? (sLow[1] - sLow[0]) : 0.0, lowFrac = Llow / (Llow + sLim[rad][1] - sLim[rad][0]);
         // test photons until TestPhotons of them are detected (at most 4 x TestPhotons generated): the precision of the expected
         // angle and of its spread does not depend on the acceptance of the radiator (about 30 % for the aerogel, 70 % for the gas)
@@ -1641,6 +1660,7 @@ void ARCTracing::Process()
       double pHyp = fUseTrueMomentumForPID ? pTrue : w.recoP;
       if(pHyp <= 0) pHyp = pTrue;
       struct Ring { double mean, rms, sigma, sigmaH, thetaH, nExp, sig1H; int n, nTestH; bool expected, found; };
+      vector<double> cdfH; // energy distribution of the detected photons of the hypothesis
       Ring ring[3][2];
       Ring meas[2];
       for(int rad = 0; rad < 2; ++rad) { meas[rad].n = 0; meas[rad].found = false; meas[rad].mean = meas[rad].sigma = meas[rad].sigmaH = -1.0; }
@@ -1654,12 +1674,13 @@ void ARCTracing::Process()
           r.thetaH = cs < 1.0 ? acos(cs) : -1.0;
           r.sig1H = -1.0;
           r.nTestH = 0;
+          double yield = r.thetaH > 0 && pathOk ? Yield(fRad[rad], betaH, &cdfH) : 0.0;
           if(fCalibratedHypotheses && r.thetaH > 0 && pathOk)
           {
-            double te = expectedAngle(rad, betaH, r.sig1H, r.nTestH);
+            double te = expectedAngle(rad, betaH, yield, cdfH, r.sig1H, r.nTestH);
             if(te > 0) r.thetaH = te;
           }
-          r.nExp = r.thetaH > 0 && pathOk ? Yield(fRad[rad], betaH, 0) * L[rad] * acceptance(rad, betaH) : 0.0;
+          r.nExp = r.thetaH > 0 && pathOk ? yield * L[rad] * acceptance(rad, betaH, yield, cdfH) : 0.0;
           r.expected = r.thetaH > 0 && r.nExp >= fMinPe;
           r.n = 0;
           r.mean = r.rms = r.sigma = r.sigmaH = -1.0;
