@@ -409,6 +409,7 @@ module ARCTracing ARCTracing {
   set RecoRadiusAerogel 1925.0
   set RecoZGas 2110.0
   set RecoZAerogel 2025.0
+  set ReflectionSolver Newton2D   ;# reflection point of a hit: Newton2D (fast) or Bisection3D (45 bisection steps in 3D, slower); same angles
   set Window 0.025
   set MinPe 3.0
   set GasSigmaSingleFloor 1.0E-3

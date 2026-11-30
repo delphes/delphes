@@ -630,6 +630,10 @@ void ARCTracing::Init()
   fRecoRadius[kAerogel] = GetDouble("RecoRadiusAerogel", 1925.0);
   fRecoZ[kGas] = GetDouble("RecoZGas", 2110.0);
   fRecoZ[kAerogel] = GetDouble("RecoZAerogel", 2025.0);
+  string solver = GetString("ReflectionSolver", "Newton2D"); // method of the reflection point of a hit: same result, different speed
+  if(solver == "Newton2D") fReflectionSolver = kNewton2D;
+  else if(solver == "Bisection3D") fReflectionSolver = kBisection3D;
+  else throw runtime_error("ARCTracing: ReflectionSolver must be Newton2D or Bisection3D, not " + solver);
   fWindow = GetDouble("Window", 0.025);
   fMinPe = GetDouble("MinPe", 3.0);
   fSigmaCorr[kGas] = GetDouble("GasSigmaCorr", 0.0);
@@ -1192,23 +1196,12 @@ bool ARCTracing::TracePhoton(const Cell &c0, int rad, double beta, double *P, do
 
 //------------------------------------------------------------------------------
 
-// inverse ray tracing of one pixel hit D: the mirror point M where the reflection law holds for the emission point E,
-// then the photon direction at E; for the aerogel the direction is refracted back into the aerogel (nominal indices)
-double ARCTracing::RecoAngle(const Cell &c, const double *E, const double *T, const double *D, int rad) const
+// ReflectionSolver Newton2D (default): the reflection law in the plane of the mirror centre, E and D, solved by bracketed Newton steps
+bool ARCTracing::ReflectionNewton(const Cell &c, const double *e1, const double *e2, double eLen, double p1, double p2, double betaD, double *M) const
 {
-  double e1[3] = {E[0] - c.C[0], E[1] - c.C[1], E[2] - c.C[2]};
-  const double eNorm = Norm(e1);
-  Unit(e1);
-  double dc[3] = {D[0] - c.C[0], D[1] - c.C[1], D[2] - c.C[2]};
-  double p1 = Dot(dc, e1);
-  double w[3] = {dc[0] - p1 * e1[0], dc[1] - p1 * e1[1], dc[2] - p1 * e1[2]};
-  if(Norm(w) < 1e-9) return -1.0;
-  double e2[3] = {w[0], w[1], w[2]};
-  Unit(e2);
-  double betaD = atan2(Dot(dc, e2), p1);
-  // In the plane of C, E and D, in units of the angle al from e1: E = (e, 0), D = (p1, p2), M = R (cos al, sin al). The reflection law
+  // in the plane of C, E and D, with al the angle from e1: E = (e, 0), D = (p1, p2), M = R (cos al, sin al). The reflection law
   // is f(al) = [unit(E - M) + unit(D - M)] . tangent = 0, with (E - M) . t = -e sin al and (D - M) . t = p2 cos al - p1 sin al.
-  const double R2 = c.R * c.R, eLen = eNorm, p2 = Dot(dc, e2), d2 = p1 * p1 + p2 * p2;
+  const double R2 = c.R * c.R, d2 = p1 * p1 + p2 * p2;
   auto f = [&](double ca, double sa, double *df) {
     double qa = eLen * eLen + R2 - 2.0 * eLen * c.R * ca, qb = d2 + R2 - 2.0 * c.R * (p1 * ca + p2 * sa);
     double ia = 1.0 / sqrt(qa), ib = 1.0 / sqrt(qb), na = -eLen * sa, nb = p2 * ca - p1 * sa;
@@ -1218,7 +1211,7 @@ double ARCTracing::RecoAngle(const Cell &c, const double *E, const double *T, co
   };
   // the reflection point must lie between the two ends of the arc: without a sign change there is no specular solution in [0, betaD]
   double lo = 0.0, hi = betaD, flo = f(1.0, 0.0, 0);
-  if((f(cos(hi), sin(hi), 0) > 0) == (flo > 0)) return -1.0;
+  if((f(cos(hi), sin(hi), 0) > 0) == (flo > 0)) return false;
   // Newton from the small-angle solution, kept inside the bracket (bisection step otherwise)
   double a0 = fabs(c.R - eLen), b0 = sqrt((p1 - c.R) * (p1 - c.R) + p2 * p2);
   double den = eLen * b0 + p1 * a0, al = den > 0 ? p2 * a0 / den : 0.5 * hi;
@@ -1237,8 +1230,57 @@ double ARCTracing::RecoAngle(const Cell &c, const double *E, const double *T, co
     sa = sin(al);
     if(fabs(step) < 1e-13) break;
   }
-  double M[3];
   for(int i = 0; i < 3; ++i) M[i] = c.C[i] + c.R * (ca * e1[i] + sa * e2[i]);
+  return true;
+}
+
+// ReflectionSolver Bisection3D: the same reflection law evaluated with vectors, solved by 45 bisection steps (slower)
+bool ARCTracing::ReflectionBisection(const Cell &c, const double *E, const double *D, const double *e1, const double *e2, double betaD, double *M) const
+{
+  auto f = [&](double al, double *M) {
+    double tv[3];
+    for(int i = 0; i < 3; ++i)
+    {
+      M[i] = c.C[i] + c.R * (cos(al) * e1[i] + sin(al) * e2[i]);
+      tv[i] = -sin(al) * e1[i] + cos(al) * e2[i];
+    }
+    double a[3] = {E[0] - M[0], E[1] - M[1], E[2] - M[2]}, b[3] = {D[0] - M[0], D[1] - M[1], D[2] - M[2]};
+    Unit(a);
+    Unit(b);
+    double s[3] = {a[0] + b[0], a[1] + b[1], a[2] + b[2]};
+    return Dot(s, tv);
+  };
+  double lo = 0.0, hi = betaD, flo = f(lo, M);
+  // the reflection point must lie between the two ends of the arc: without a sign change there is no specular solution in
+  // [0, betaD] and the bisection would stop at an end point (a meaningless direction, angles up to pi)
+  if((f(hi, M) > 0) == (flo > 0)) return false;
+  for(int it = 0; it < 45; ++it)
+  {
+    double mid = 0.5 * (lo + hi), fm = f(mid, M);
+    if((fm > 0) == (flo > 0)) { lo = mid; flo = fm; }
+    else hi = mid;
+  }
+  f(0.5 * (lo + hi), M);
+  return true;
+}
+
+// inverse ray tracing of one pixel hit D: the mirror point M where the reflection law holds for the emission point E,
+// then the photon direction at E; for the aerogel the direction is refracted back into the aerogel (nominal indices)
+double ARCTracing::RecoAngle(const Cell &c, const double *E, const double *T, const double *D, int rad) const
+{
+  double e1[3] = {E[0] - c.C[0], E[1] - c.C[1], E[2] - c.C[2]};
+  const double eNorm = Norm(e1);
+  Unit(e1);
+  double dc[3] = {D[0] - c.C[0], D[1] - c.C[1], D[2] - c.C[2]};
+  double p1 = Dot(dc, e1);
+  double w[3] = {dc[0] - p1 * e1[0], dc[1] - p1 * e1[1], dc[2] - p1 * e1[2]};
+  if(Norm(w) < 1e-9) return -1.0;
+  double e2[3] = {w[0], w[1], w[2]};
+  Unit(e2);
+  double betaD = atan2(Dot(dc, e2), p1);
+  double M[3];
+  bool solved = fReflectionSolver == kBisection3D ? ReflectionBisection(c, E, D, e1, e2, betaD, M) : ReflectionNewton(c, e1, e2, eNorm, p1, Dot(dc, e2), betaD, M);
+  if(!solved) return -1.0;
   double k[3] = {M[0] - E[0], M[1] - E[1], M[2] - E[2]};
   Unit(k);
   double Tn[3] = {T[0], T[1], T[2]};

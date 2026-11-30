@@ -37,7 +37,8 @@
  *      array of that cell or a neighbouring one (lost if outside),
  *      and the pixel: a ring that falls off the array, a ring larger than the sensor, a track that bends, are all modelled;
  *   4. reconstructs the Cherenkov angle of every pixel hit exactly as the full-simulation analysis does (inverse ray
- *      tracing from the pixel centre on the sensor face, emission assumed at mid-radiator on the track), and
+ *      tracing from the pixel centre on the sensor face, emission assumed at mid-radiator on the track; the reflection point
+ *      on the mirror is solved in 2D with Newton steps or in 3D by bisection, parameter ReflectionSolver), and
  *   5. gives the measured Cherenkov angle and the number of photo-electrons of the ring of each radiator. The pi, K and p
  *      hypotheses are only used to find the rings; no identification is stored.
  *
@@ -74,6 +75,7 @@ public:
   // types (public: the ROOT dictionary of the module sees them)
   enum { kGas = 0, kAerogel = 1 };
   enum { kBarrel = 0, kEndcap = 1 };
+  enum { kNewton2D = 0, kBisection3D = 1 }; // ReflectionSolver
 
   // tabulated optical property vs photon energy [eV], linear interpolation, no extrapolation
   struct Table
@@ -142,6 +144,8 @@ private:
   bool RefractZ(double *k, double n1, double n2) const;
   int SlabTransport(double *Q, double *k, double zBot, double zTop, double lAbs, double lRay) const;
   void RayleighScatter(double *k) const;
+  bool ReflectionNewton(const Cell &c, const double *e1, const double *e2, double eLen, double p1, double p2, double betaD, double *M) const;
+  bool ReflectionBisection(const Cell &c, const double *E, const double *D, const double *e1, const double *e2, double betaD, double *M) const;
   double RecoAngle(const Cell &c, const double *E, const double *T, const double *D, int rad) const;
   void RobustMean(const std::vector<double> &th, double center, double window, double &mean, double &rms, int &n) const;
 
@@ -153,6 +157,7 @@ private:
   Double_t fDebugMonoEnergy;
   Bool_t fDebugMidEmission;
   Bool_t fSharedCells;
+  Int_t fReflectionSolver; // method of the reflection point of a hit (kNewton2D or kBisection3D)
   Bool_t fCalibratedHypotheses;
   Int_t fTestPhotons;
   TRandom3 *fTestRandom; //! own random numbers for the test photons: the simulated event does not depend on them
