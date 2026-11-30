@@ -1664,7 +1664,11 @@ void ARCTracing::Process()
       Ring ring[3][2];
       Ring meas[2];
       for(int rad = 0; rad < 2; ++rad) { meas[rad].n = 0; meas[rad].found = false; meas[rad].mean = meas[rad].sigma = meas[rad].sigmaH = -1.0; }
-      for(int h = 0; h < 3; ++h)
+      // a radiator with fewer than MinPe reconstructed hits cannot give a ring: no test photons for it, and nothing to do without any
+      bool canRing[2];
+      for(int rad = 0; rad < 2; ++rad) canRing[rad] = recoOk[rad] && theta[rad].size() >= fMinPe;
+      const int nHyp = canRing[kGas] || canRing[kAerogel] ? 3 : 0;
+      for(int h = 0; h < nHyp; ++h)
       {
         double betaH = pHyp / sqrt(pHyp * pHyp + masses[h] * masses[h]);
         for(int rad = 0; rad < 2; ++rad)
@@ -1675,7 +1679,7 @@ void ARCTracing::Process()
           r.sig1H = -1.0;
           r.nTestH = 0;
           double yield = r.thetaH > 0 && pathOk ? Yield(fRad[rad], betaH, &cdfH) : 0.0;
-          if(fCalibratedHypotheses && r.thetaH > 0 && pathOk)
+          if(fCalibratedHypotheses && r.thetaH > 0 && pathOk && canRing[rad])
           {
             double te = expectedAngle(rad, betaH, yield, cdfH, r.sig1H, r.nTestH);
             if(te > 0) r.thetaH = te;
@@ -1705,7 +1709,7 @@ void ARCTracing::Process()
         }
       }
       if(fDebug)
-        for(int h = 0; h < 3; ++h)
+        for(int h = 0; h < nHyp; ++h)
           for(int rad = 0; rad < 2; ++rad)
           {
             const Ring &r = ring[h][rad];
