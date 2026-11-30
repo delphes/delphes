@@ -337,7 +337,7 @@ module TrackCovariance TrackSmearing {
 }
 
 #########################################
-# ARC: Array of RICH Cells, per-track PID
+# ARC: Array of RICH Cells, Cherenkov angle and photo-electrons per track
 #########################################
 
 module ARCTracing ARCTracing {
@@ -419,7 +419,7 @@ module ARCTracing ARCTracing {
   set SharedCells true            ;# every track is reconstructed against the pooled photons of its cell
   set MultiCell true              ;# photons reach the mirrors and arrays of neighbouring cells; each track reconstructed in its main cell
   set RecoMidPathFallback false   ;# study option: gas emission at mid-path when the fixed radius is beyond the main cell's mirror
-  ## hypothesis test: expected angle and spread of each hypothesis from test photons traced and reconstructed like the data,
+  ## ring finding: expected angle and spread of each hypothesis from test photons traced and reconstructed like the data,
   ## a missing ring weighted by P(N < MinPe); TestPhotons = detected test photons per hypothesis and radiator (at most 4x generated)
   set CalibratedHypotheses true
   set TestPhotons 30

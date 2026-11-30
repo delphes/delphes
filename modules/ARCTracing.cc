@@ -1288,7 +1288,7 @@ void ARCTracing::RobustMean(const vector<double> &th, double center, double wind
 struct ARCTracingWork
 {
   Candidate *candidate, *mother, *particle;
-  double pTrue, mass, charge, beta, recoP;
+  double pTrue, mass, charge, beta, recoP, thetaTrue[2];
   ARCTracing::Helix hTrue, hReco;
   const ARCTracing::Cell *cell;
   double sEntry, sM, sLim[2][2], sLow[2], L[2];
@@ -1303,7 +1303,6 @@ void ARCTracing::Process()
 {
   Candidate *candidate, *mother, *particle;
   const double masses[3] = {kMassPi, kMassK, kMassP};
-  const int pdg[3] = {211, 321, 2212};
 
   vector<ARCTracingWork> works;
   fItInputArray->Reset();
@@ -1315,24 +1314,17 @@ void ARCTracing::Process()
     mother = candidate;
     candidate = static_cast<Candidate *>(candidate->Clone());
     candidate->CherenkovAngleGas = candidate->CherenkovAngleAerogel = -1.0;
-    candidate->CherenkovRecoAngleGas = candidate->CherenkovRecoAngleAerogel = -1.0;
-    candidate->SigmaThetaCGas = candidate->SigmaThetaCAerogel = -1.0;
     candidate->NpeGas = candidate->NpeAerogel = 0.0;
-    candidate->ARCchi2Pi = candidate->ARCchi2K = candidate->ARCchi2P = -1.0;
-    candidate->ARCpid = 0;
-    candidate->ARCprobPi = candidate->ARCprobK = candidate->ARCprobP = -1.0;
-    candidate->ARCmass = -1.0;
     ++fNtracks;
 
     double pTrue = trueMomentum.P(), mass = trueMomentum.M(), charge = candidate->Charge;
     double beta = pTrue > 0 ? pTrue / sqrt(pTrue * pTrue + mass * mass) : 0.0;
     double nref[2] = {fRecoIndex[kGas], fRecoIndex[kAerogel]};
+    double thetaTrue[2]; // angle expected for the true particle (validation only, not stored)
     for(int i = 0; i < 2; ++i)
     {
       double cs = beta > 0 ? 1.0 / (nref[i] * beta) : 2.0;
-      double ang = cs < 1.0 ? acos(cs) : -1.0;
-      if(i == kGas) candidate->CherenkovAngleGas = ang;
-      else candidate->CherenkovAngleAerogel = ang;
+      thetaTrue[i] = cs < 1.0 ? acos(cs) : -1.0;
     }
 
     // the helix of the particle (photon generation) and of the track used by the reconstruction
@@ -1465,7 +1457,7 @@ void ARCTracing::Process()
       w.candidate = candidate; w.mother = mother; w.particle = particle; w.mainCell = mainIdx;
       w.pTrue = pTrue; w.mass = mass; w.charge = charge; w.beta = beta; w.recoP = recoMomentum.P();
       w.hTrue = hTrue; w.hReco = hReco; w.cell = cell; w.sEntry = sEntry; w.sM = sM;
-      for(int i = 0; i < 2; ++i) { w.sLim[i][0] = sLim[i][0]; w.sLim[i][1] = sLim[i][1]; w.sLow[i] = sLow[i]; w.L[i] = L[i]; w.nGen[i] = nGen[i]; w.nDet[i] = nDet[i]; }
+      for(int i = 0; i < 2; ++i) { w.sLim[i][0] = sLim[i][0]; w.sLim[i][1] = sLim[i][1]; w.sLow[i] = sLow[i]; w.L[i] = L[i]; w.nGen[i] = nGen[i]; w.nDet[i] = nDet[i]; w.thetaTrue[i] = thetaTrue[i]; }
       w.pathOk = pathOk; w.index = fNtracks; w.hits = hitsLocal;
       works.push_back(w);
     }
@@ -1496,7 +1488,7 @@ void ARCTracing::Process()
       const Cell &c = fCells[w.mainCell];    // the main cell: mirror, sensor and frame of the reconstruction
       const int mainIdx = w.mainCell;
       const Helix &hTrue = w.hTrue, &hReco = w.hReco;
-      double pTrue = w.pTrue, charge = w.charge, beta = w.beta, sEntry = w.sEntry, sM = w.sM;
+      double pTrue = w.pTrue, beta = w.beta, sEntry = w.sEntry, sM = w.sM;
       double nref[2] = {fRecoIndex[kGas], fRecoIndex[kAerogel]};
       double (&sLim)[2][2] = w.sLim; double (&sLow)[2] = w.sLow; double (&L)[2] = w.L;
       int (&nGen)[2] = w.nGen; int (&nDet)[2] = w.nDet;
@@ -1567,7 +1559,7 @@ void ARCTracing::Process()
         hTrue.Point(0.5 * (sEntry + sM), Pm, Tm);
         hTrue.Point(sM, Px, Tx);
         *fDebug << "T " << w.index << " " << c.region << " " << (&c - &fCells[0]) << " " << particle->PID << " " << pTrue << " " << Pl[0] << " " << Pl[1]
-                << " " << candidate->CherenkovAngleGas << " " << candidate->CherenkovAngleAerogel << " " << nGen[kGas] << " " << nGen[kAerogel]
+                << " " << w.thetaTrue[kGas] << " " << w.thetaTrue[kAerogel] << " " << nGen[kGas] << " " << nGen[kAerogel]
                 << " " << hypot(Pm[0], Pm[1]) << " " << hypot(Px[0], Px[1]) << "\n";
         for(size_t ih = 0; ih < nHits; ++ih)
         {
@@ -1733,20 +1725,6 @@ void ARCTracing::Process()
         int best = 0;
         for(int h = 1; h < 3; ++h)
           if(chi2[h] < chi2[best]) best = h;
-        candidate->ARCchi2Pi = chi2[0];
-        candidate->ARCchi2K = chi2[1];
-        candidate->ARCchi2P = chi2[2];
-        candidate->ARCpid = (charge < 0.0 ? -1 : 1) * pdg[best];
-        candidate->ARCmass = masses[best];
-        double w[3], wsum = 0.0;
-        for(int h = 0; h < 3; ++h)
-        {
-          w[h] = exp(-0.5 * (chi2[h] - chi2[best]));
-          wsum += w[h];
-        }
-        candidate->ARCprobPi = w[0] / wsum;
-        candidate->ARCprobK = w[1] / wsum;
-        candidate->ARCprobP = w[2] / wsum;
 
         for(int rad = 0; rad < 2; ++rad)
         {
@@ -1754,7 +1732,7 @@ void ARCTracing::Process()
           if(fTrueHypothesisAngle)
           {
             // validation: the window around the true angle, as the full-simulation analysis
-            double thetaTrue = rad == kGas ? candidate->CherenkovAngleGas : candidate->CherenkovAngleAerogel;
+            double thetaTrue = w.thetaTrue[rad];
             out.found = false;
             if(thetaTrue > 0 && recoOk[rad])
             {
@@ -1767,14 +1745,12 @@ void ARCTracing::Process()
           if(!out.found) continue;
           if(rad == kGas)
           {
-            candidate->CherenkovRecoAngleGas = out.mean;
-            candidate->SigmaThetaCGas = out.sigma;
+            candidate->CherenkovAngleGas = out.mean;
             candidate->NpeGas = out.n;
           }
           else
           {
-            candidate->CherenkovRecoAngleAerogel = out.mean;
-            candidate->SigmaThetaCAerogel = out.sigma;
+            candidate->CherenkovAngleAerogel = out.mean;
             candidate->NpeAerogel = out.n;
           }
         }

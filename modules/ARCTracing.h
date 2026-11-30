@@ -38,7 +38,8 @@
  *      and the pixel: a ring that falls off the array, a ring larger than the sensor, a track that bends, are all modelled;
  *   4. reconstructs the Cherenkov angle of every pixel hit exactly as the full-simulation analysis does (inverse ray
  *      tracing from the pixel centre on the sensor face, emission assumed at mid-radiator on the track), and
- *   5. computes the per-track angle per radiator, its resolution and the pi/K/p probabilities (chi2 over the two radiators).
+ *   5. gives the measured Cherenkov angle and the number of photo-electrons of the ring of each radiator. The pi, K and p
+ *      hypotheses are only used to find the rings; no identification is stored.
  *
  *  Geometry, gas and aerogel (index tables, dispersion, thickness, scattering), magnetic field, sensor size, pixel pitch,
  *  mirror curvature and photon-detection efficiency are card parameters and tables; no external file is needed. Cells come
