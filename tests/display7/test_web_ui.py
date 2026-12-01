@@ -22,6 +22,9 @@ GL_VIEWS = ["Default Viewer", "RPhi View", "RhoZ View"]
 BROWSER_ARGS = ["--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"]
 # resources missing in a standard ROOT installation
 ALLOWED_404 = ("Component-preload.js", "favicon.ico")
+# console errors from ROOT's code: recent Chrome versions refuse the "unload"
+# handler of OpenUI5 (JSROOT closes the connection on "beforeunload")
+ALLOWED_ERRORS = ("Component-preload", "Failed to load resource", "Permissions policy violation: unload is not allowed")
 
 
 @pytest.fixture(scope="session")
@@ -66,7 +69,7 @@ class UI:
         self.context.close()
 
     def unexpected_errors(self):
-        errors = [e for e in self.errors if "Component-preload" not in e and "Failed to load resource" not in e]
+        errors = [e for e in self.errors if not any(a in e for a in ALLOWED_ERRORS)]
         missing = [u for u in self.missing if not u.split("?")[0].endswith(ALLOWED_404)]
         return errors + [f"404 {u}" for u in missing]
 
@@ -123,6 +126,11 @@ class UI:
 
     def lego_texts(self):
         return self.evaluate("() => [...document.querySelectorAll('[id$=legoPlotPlace] svg text')].map(t => t.textContent)")
+
+    def wait_lego_text(self, text, shown, timeout=15000):
+        """Waits until the calorimeter view shows (or no longer shows) a text."""
+        self.page.wait_for_function("([text, shown]) => [...document.querySelectorAll('[id$=legoPlotPlace] svg text')]"
+                                    ".some(t => t.textContent == text) == shown", arg=[text, shown], timeout=timeout)
 
     def lego_tooltip_at(self, eta, phi, pattern):
         """Tooltip of the calorimeter view near (eta, phi) that matches the regular expression ("" if none)."""
@@ -274,13 +282,11 @@ def test_maximized_calorimeter_view(ui):
 
 def test_collection_checkbox(ui):
     ui.tree_checkbox("Jet").click()
-    ui.page.wait_for_timeout(2000)
+    ui.wait_lego_text("Jet R=0.5", shown=False)
     assert not ui.is_checked("Jet")
-    assert "Jet R=0.5" not in ui.lego_texts()
     ui.tree_checkbox("Jet").click()
-    ui.page.wait_for_timeout(2000)
+    ui.wait_lego_text("Jet R=0.5", shown=True)
     assert ui.is_checked("Jet")
-    assert "Jet R=0.5" in ui.lego_texts()
 
 
 def test_detector_checkbox(ui):
