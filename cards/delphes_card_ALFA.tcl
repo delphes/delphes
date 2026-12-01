@@ -64,15 +64,6 @@ set ARCX0 [dict get $ARCX0Table $ARCGas,$ARCArrays]
 set R 2.20
 set HL 2.30
 
-## ARC envelope [m], as in k4geo ALFA_o1_v01
-set ARCBRMIN 1.90
-set ARCBRMAX 2.10
-set ARCBZMAX 2.20
-set ARCEZMIN 2.00
-set ARCEZMAX 2.20
-set ARCERMIN 0.28
-set ARCERMAX 1.90
-
 
 #######################################
 # Order of execution of various modules
@@ -273,66 +264,26 @@ module TrackCovariance TrackSmearing {
     set ElectronScaleFactor  {1.25}
 
 
-    set DetectorGeometry [string map [list @ARCX0@ $::ARCX0] {
-
-      # Layer type 1 = R (barrel) or 2 = z (forward/backward)
-      # Layer label
-      # Minimum dimension z for barrel or R for forward
-      # Maximum dimension z for barrel or R for forward
-      # R/z location of layer
-      # Thickness (meters)
-      # Radiation length (meters)
-      # Number of measurements in layers (1D or 2D)
-      # Stereo angle (rad) - 0(pi/2) = axial(z) layer - Upper side
-      # Stereo angle (rad) - 0(pi/2) = axial(z) layer - Lower side
-      # Resolution Upper side (meters) - 0 = no measurement
-      # Resolution Lower side (meters) - 0 = no measurement
-      # measurement flag = T, scattering only = F
-
-      # barrel  name       zmin   zmax   r        w (m)      X0        n_meas  th_up (rad) th_down (rad)    reso_up (m)   reso_down (m)  flag
-
-      # beam pipe (AlBeMet + paraffin + Au, 0.68% X0 at 90 deg as in k4geo)
-      1 PIPE -100 100 0.01 0.00241 0.35276 0 0 0 0 0 0
-      # vertex detector: 5 curved MAPS layers, 10 um pixels, 140 mrad acceptance, ~0.05% X0 per layer
-      1 VTX -0.092 0.092 0.013 5e-05 0.0937 2 0 1.5708 3e-06 3e-06 1
-      1 VTX -0.128 0.128 0.018 5e-05 0.0937 2 0 1.5708 3e-06 3e-06 1
-      1 VTX -0.163 0.163 0.023 5e-05 0.0937 2 0 1.5708 3e-06 3e-06 1
-      1 VTX -0.199 0.199 0.028 5e-05 0.0937 2 0 1.5708 3e-06 3e-06 1
-      1 VTX -0.234 0.234 0.033 5e-05 0.0937 2 0 1.5708 3e-06 3e-06 1
-      # outer tracker barrel: 4 stations, each two MAPS planes on the faces of a 5 cm foam stave (k4geo OuterTrackerBarrel_o1_v00);
-      # plane thickness per station from the k4geo material scan at 90 deg (T04: 0.46 / 0.39 / 0.40 / 0.52 % X0 per station)
-      1 OTB -1.345 1.345 0.767 0.0002155 0.0937 2 0 1.5708 3e-06 3e-06 1
-      1 OTB -1.345 1.345 0.82 0.0002155 0.0937 2 0 1.5708 3e-06 3e-06 1
-      1 OTB -1.345 1.345 0.893 0.0001827 0.0937 2 0 1.5708 3e-06 3e-06 1
-      1 OTB -1.345 1.345 0.946 0.0001827 0.0937 2 0 1.5708 3e-06 3e-06 1
-      1 OTB -1.345 1.345 1.587 0.0001874 0.0937 2 0 1.5708 3e-06 3e-06 1
-      1 OTB -1.345 1.345 1.64 0.0001874 0.0937 2 0 1.5708 3e-06 3e-06 1
-      1 OTB -1.345 1.345 1.714 0.0002436 0.0937 2 0 1.5708 3e-06 3e-06 1
-      1 OTB -1.345 1.345 1.767 0.0002436 0.0937 2 0 1.5708 3e-06 3e-06 1
-      # ARC barrel as passive material: 20 cm, X0 of the ARC configuration (ARCX0 above)
-      1 ARCB -2.2 2.2 2 0.2 @ARCX0@ 0 0 0 0 0 0
-      # outer tracker endcaps: 4 double disks per side (ALFA Delphes card, Jul 2026; engineering design in progress)
-      2 OTE 0.15 1.78 -2.045 0.000187 0.0937 2 0 1.5708 3e-06 3e-06 1
-      2 OTE 0.15 1.78 -1.995 0.000187 0.0937 2 0 1.5708 3e-06 3e-06 1
-      2 OTE 0.15 1.78 -1.835 0.000187 0.0937 2 0 1.5708 3e-06 3e-06 1
-      2 OTE 0.15 1.78 -1.785 0.000187 0.0937 2 0 1.5708 3e-06 3e-06 1
-      2 OTE 0.15 1.78 -1.625 0.000187 0.0937 2 0 1.5708 3e-06 3e-06 1
-      2 OTE 0.15 1.78 -1.575 0.000187 0.0937 2 0 1.5708 3e-06 3e-06 1
-      2 OTE 0.15 1.78 -1.415 0.000187 0.0937 2 0 1.5708 3e-06 3e-06 1
-      2 OTE 0.15 1.78 -1.365 0.000187 0.0937 2 0 1.5708 3e-06 3e-06 1
-      2 OTE 0.15 1.78 1.365 0.000187 0.0937 2 0 1.5708 3e-06 3e-06 1
-      2 OTE 0.15 1.78 1.415 0.000187 0.0937 2 0 1.5708 3e-06 3e-06 1
-      2 OTE 0.15 1.78 1.575 0.000187 0.0937 2 0 1.5708 3e-06 3e-06 1
-      2 OTE 0.15 1.78 1.625 0.000187 0.0937 2 0 1.5708 3e-06 3e-06 1
-      2 OTE 0.15 1.78 1.785 0.000187 0.0937 2 0 1.5708 3e-06 3e-06 1
-      2 OTE 0.15 1.78 1.835 0.000187 0.0937 2 0 1.5708 3e-06 3e-06 1
-      2 OTE 0.15 1.78 1.995 0.000187 0.0937 2 0 1.5708 3e-06 3e-06 1
-      2 OTE 0.15 1.78 2.045 0.000187 0.0937 2 0 1.5708 3e-06 3e-06 1
-      # ARC endcaps as passive material
-      2 ARCE 0.28 1.9 -2.1 0.2 @ARCX0@ 0 0 0 0 0 0
-      2 ARCE 0.28 1.9 2.1 0.2 @ARCX0@ 0 0 0 0 0 0
-
-    }]
+    ## one line per layer: type (1 = barrel, 2 = disk), name, min and max z (barrel) or r (disk), position r or z, thickness, X0 [m],
+    ## measured coordinates, stereo angles and resolutions of the two sides [rad, m], flag (1 = measurement, 0 = scattering only)
+    proc planes {type name lo hi w args} {  ;# MAPS planes (3 um) at the given positions
+      set s ""
+      foreach p $args { append s "$type $name $lo $hi $p $w 0.0937 2 0 1.5708 3e-06 3e-06 1\n" }
+      return $s
+    }
+    ## beam pipe: AlBeMet + paraffin + Au, 0.68% X0 at 90 deg as in k4geo
+    set DetectorGeometry "1 PIPE -100 100 0.01 0.00241 0.35276 0 0 0 0 0 0\n"
+    ## vertex detector: 5 curved MAPS layers (half length, radius), 10 um pixels, 140 mrad acceptance, ~0.05% X0 per layer
+    foreach {z r} {0.092 0.013  0.128 0.018  0.163 0.023  0.199 0.028  0.234 0.033} { append DetectorGeometry [planes 1 VTX -$z $z 5e-05 $r] }
+    ## outer tracker barrel: 4 stations (plane thickness, radii), two MAPS planes on the faces of a 5 cm foam stave (k4geo
+    ## OuterTrackerBarrel_o1_v00); thickness from the k4geo material scan at 90 deg (0.46 / 0.39 / 0.40 / 0.52 % X0 per station)
+    foreach {w r1 r2} {0.0002155 0.767 0.82  0.0001827 0.893 0.946  0.0001874 1.587 1.64  0.0002436 1.714 1.767} { append DetectorGeometry [planes 1 OTB -1.345 1.345 $w $r1 $r2] }
+    ## ARC barrel as passive material: 20 cm, X0 of the ARC configuration (ARCX0 above)
+    append DetectorGeometry "1 ARCB -2.2 2.2 2 0.2 $::ARCX0 0 0 0 0 0 0\n"
+    ## outer tracker endcaps: 4 double disks per side (ALFA Delphes card, Jul 2026; engineering design in progress)
+    append DetectorGeometry [planes 2 OTE 0.15 1.78 0.000187 -2.045 -1.995 -1.835 -1.785 -1.625 -1.575 -1.415 -1.365 1.365 1.415 1.575 1.625 1.785 1.835 1.995 2.045]
+    ## ARC endcaps as passive material
+    foreach z {-2.1 2.1} { append DetectorGeometry "2 ARCE 0.28 1.9 $z 0.2 $::ARCX0 0 0 0 0 0 0\n" }
 
 }
 
@@ -348,35 +299,16 @@ module ARCTracing ARCTracing {
   set OutputArray tracks
   set Bz $::B
 
-  ## ARC geometry, mm. Three ways to give the cells, which add up (each is optional):
-  ##  - the construction of the k4geo ARC driver (ARC_geo_o1_v01): barrel of hexagonal pyramid cells, endcaps of hexagonal
-  ##    prisms, from the numbers below and the BarrelCellTypes / EndcapCells lines at the end of this module (ALFA_o1_v01: 1203
-  ##    cells); leave out BarrelCellTypes or EndcapCells for no barrel or no endcaps;
-  ##  - single cells of any layout: add Cell {barrel|endcap numbers...}, one line per cell (origin, axes, mirror, sensor,
-  ##    aerogel, cell shape; set DumpCellsFile <file> writes every cell of a configuration in this form, a starting point);
-  ##  - a file of such lines without "add Cell" and the braces (set CellFile <file>; a name may follow the region).
-  ## Barrel cells must have their axis pointing outward from the beam line and endcap cells along the beam axis: this decides
-  ## where a track enters the ARC and where the reconstruction assumes the emission (RecoRadius*, RecoZ*).
-  set BarrelInnerRadius 1900.0
-  set BarrelOuterRadius 2100.0
-  set EndcapZ 2100.0
-  set EndcapLength 200.0
-  set VesselWallThickness 10.0
-  set HexagonSide 148.15
-  set BarrelPhiStep 13.333        ;# deg, 27 cells around phi
-  set BarrelSectors 27
-  set BarrelMaxCell 17            ;# barrel cell numbers 1..17 at z > 0, 2..17 at z < 0
-  set EndcapSectors 6
-  set EndcapPhiStep 60.0          ;# deg between endcap sectors
-  set MirrorThickness 2.0
-  set MirrorZOrigin 370.0
-  set BarrelMirrorZShrink 6.0
-  set MirrorCapAngle 0.897143     ;# rad, 3.14 / 3.5: the mirrors are spherical caps
-  set SensorThickness 2.0
-  set SensorZOffset 5.0
+  ## ARC geometry, mm. The cells come from (added up, each optional) the k4geo ARC_geo_o1_v01 construction (numbers below and the
+  ## BarrelCellTypes / EndcapCells tables; leave one out for no barrel or no endcaps), from "add Cell {barrel|endcap numbers...}" lines,
+  ## or from a file of such lines (set CellFile <file>); set DumpCellsFile <file> writes all cells in this form, a starting point.
+  ## Barrel cells must point outward from the beam line and endcap cells along the beam axis (RecoRadius*, RecoZ* assume it).
+  set BarrelInnerRadius 1900.0; set BarrelOuterRadius 2100.0; set EndcapZ 2100.0; set EndcapLength 200.0; set VesselWallThickness 10.0
+  set HexagonSide 148.15; set BarrelSectors 27; set BarrelPhiStep 13.333; set EndcapSectors 6; set EndcapPhiStep 60.0 ;# steps in deg
+  set BarrelMaxCell 17 ;# barrel cell numbers 1..17 at z > 0, 2..17 at z < 0
+  set MirrorThickness 2.0; set MirrorZOrigin 370.0; set BarrelMirrorZShrink 6.0; set MirrorCapAngle 0.897143 ;# rad, 3.14 / 3.5: spherical caps
+  set SensorThickness 2.0; set SensorZOffset 5.0; set BarrelSensorSize $::ARCSensorBarrel; set EndcapSensorSize $::ARCSensorEndcap
   set CellAerogelThickness 10.0
-  set BarrelSensorSize $::ARCSensorBarrel
-  set EndcapSensorSize $::ARCSensorEndcap
 
   ## radiators: index tables (n - 1 scaled by *IndexScale). Aerogel attenuation as in the Geant4 material of the full
   ## simulation (checked with a ddsim DEBUG dump): Rayleigh scattering with the BelleII table, no absorption (DD4hep keeps
@@ -435,42 +367,29 @@ module ARCTracing ARCTracing {
 
   ## ---- ARC cell optics (k4geo ARC_geo_o1_v01 construction; mm, rad) ----
   ## barrel cell types: column row mirror-radius mirror-x mirror-z sensor-offset sensor-tilt
-  add BarrelCellTypes {0 1 369.008 1.99739 0.484417 2.04862 -0.0204611}
-  add BarrelCellTypes {1 1 367.441 -44.1887 2.48451 -20.3282 -0.0931162}
-  add BarrelCellTypes {1 2 368.913 -25.092 1.09283 -12.7519 -0.0445222}
-  add BarrelCellTypes {2 1 358.554 -81.6915 11.3855 -35.1757 -0.132262}
-  add BarrelCellTypes {2 2 363.157 -63.806 6.37531 -28.171 -0.124024}
-  add BarrelCellTypes {3 1 346.543 -114.685 23.4365 -47.8341 -0.134323}
-  add BarrelCellTypes {3 2 350.086 -95.9577 19.3522 -39.7032 -0.150924}
-  add BarrelCellTypes {4 1 330.16 -127.363 42.25 -45.9939 -0.20144}
-  add BarrelCellTypes {4 2 336.429 -116.496 33.904 -42.3608 -0.18349}
-  add BarrelCellTypes {5 1 325.436 -128.286 50.3257 -32.4965 -0.154886}
-  add BarrelCellTypes {5 2 320.575 -123.091 51.37 -36.6375 -0.21376}
-  add BarrelCellTypes {6 1 326.104 -139.797 55.998 -29.5479 -0.134243}
-  add BarrelCellTypes {6 2 314.895 -129.993 62.4498 -31.5672 -0.229024}
-  add BarrelCellTypes {7 1 310.634 -134.094 76.318 -19.8518 -0.259362}
-  add BarrelCellTypes {7 2 319.311 -137.129 66.4953 -26.6767 -0.14106}
-  add BarrelCellTypes {8 1 350.381 -215.767 78.5187 -82.7883 -0.403075}
-  add BarrelCellTypes {8 2 321.726 -141.744 69.8931 -19.6984 -0.0928119}
-  add BarrelCellTypes {9 2 254.983 -221.951 135.631 -120.379 -1.38132}
+  set BarrelCellTypes {
+    {0 1 369.008 1.99739 0.484417 2.04862 -0.0204611}   {1 1 367.441 -44.1887 2.48451 -20.3282 -0.0931162}
+    {1 2 368.913 -25.092 1.09283 -12.7519 -0.0445222}   {2 1 358.554 -81.6915 11.3855 -35.1757 -0.132262}
+    {2 2 363.157 -63.806 6.37531 -28.171 -0.124024}     {3 1 346.543 -114.685 23.4365 -47.8341 -0.134323}
+    {3 2 350.086 -95.9577 19.3522 -39.7032 -0.150924}   {4 1 330.16 -127.363 42.25 -45.9939 -0.20144}
+    {4 2 336.429 -116.496 33.904 -42.3608 -0.18349}     {5 1 325.436 -128.286 50.3257 -32.4965 -0.154886}
+    {5 2 320.575 -123.091 51.37 -36.6375 -0.21376}      {6 1 326.104 -139.797 55.998 -29.5479 -0.134243}
+    {6 2 314.895 -129.993 62.4498 -31.5672 -0.229024}   {7 1 310.634 -134.094 76.318 -19.8518 -0.259362}
+    {7 2 319.311 -137.129 66.4953 -26.6767 -0.14106}    {8 1 350.381 -215.767 78.5187 -82.7883 -0.403075}
+    {8 2 321.726 -141.744 69.8931 -19.6984 -0.0928119}  {9 2 254.983 -221.951 135.631 -120.379 -1.38132}
+  }
   ## endcap cells of one sector: row column x/side y/apothem mirrored-copy mirror-radius mirror-x mirror-z sensor-offset sensor-tilt
-  add EndcapCells {1 2 0 4 0 358.139 -84.6481 11.5558 -40.7355 -0.103914}
-  add EndcapCells {1 3 0 6 0 344.967 -107.123 25.0228 -44.7855 -0.137308}
-  add EndcapCells {1 4 0 8 0 333.608 -124.894 36.4653 -45.6515 -0.112783}
-  add EndcapCells {1 5 0 10 0 323.165 -134.206 53.0051 -44.3281 -0.20109}
-  add EndcapCells {1 6 0 12 0 324.725 -138.884 57.7007 -34.8118 -0.159627}
-  add EndcapCells {2 2 -1.5 3 0 359.63 -69.3705 10.0598 -30.4485 -0.118494}
-  add EndcapCells {2 3 -1.5 5 1 349.695 -99.9593 19.8683 -43.2295 -0.118265}
-  add EndcapCells {2 4 -1.5 7 1 339.376 -115.136 30.6836 -42.2966 -0.118536}
-  add EndcapCells {2 5 -1.5 9 1 324.686 -124.64 46.9601 -38.3 -0.186657}
-  add EndcapCells {2 6 -1.5 11 1 312.448 -125.109 62.1203 -29.028 -0.251983}
-  add EndcapCells {2 7 -1.5 13 1 315.405 -130.506 64.6394 -24.065 -0.124305}
-  add EndcapCells {3 3 -3 6 0 340.541 -113.788 28.9459 -41.9997 -0.119164}
-  add EndcapCells {3 4 -3 8 1 327.512 -126.093 42.7482 -43.3654 -0.143649}
-  add EndcapCells {3 5 -3 10 1 313.826 -118.079 57.0635 -25.4509 -0.186348}
-  add EndcapCells {3 6 -3 12 1 305.166 -117.67 68.4136 -16.9257 -0.211619}
-  add EndcapCells {4 5 -4.5 9 0 317.135 -121.418 53.2098 -28.8431 -0.129972}
-  add EndcapCells {4 6 -4.5 11 1 306.595 -116.272 64.8111 -15.9027 -0.19651}
+  set EndcapCells {
+    {1 2 0 4 0 358.139 -84.6481 11.5558 -40.7355 -0.103914}     {1 3 0 6 0 344.967 -107.123 25.0228 -44.7855 -0.137308}
+    {1 4 0 8 0 333.608 -124.894 36.4653 -45.6515 -0.112783}     {1 5 0 10 0 323.165 -134.206 53.0051 -44.3281 -0.20109}
+    {1 6 0 12 0 324.725 -138.884 57.7007 -34.8118 -0.159627}    {2 2 -1.5 3 0 359.63 -69.3705 10.0598 -30.4485 -0.118494}
+    {2 3 -1.5 5 1 349.695 -99.9593 19.8683 -43.2295 -0.118265}  {2 4 -1.5 7 1 339.376 -115.136 30.6836 -42.2966 -0.118536}
+    {2 5 -1.5 9 1 324.686 -124.64 46.9601 -38.3 -0.186657}      {2 6 -1.5 11 1 312.448 -125.109 62.1203 -29.028 -0.251983}
+    {2 7 -1.5 13 1 315.405 -130.506 64.6394 -24.065 -0.124305}  {3 3 -3 6 0 340.541 -113.788 28.9459 -41.9997 -0.119164}
+    {3 4 -3 8 1 327.512 -126.093 42.7482 -43.3654 -0.143649}    {3 5 -3 10 1 313.826 -118.079 57.0635 -25.4509 -0.186348}
+    {3 6 -3 12 1 305.166 -117.67 68.4136 -16.9257 -0.211619}    {4 5 -4.5 9 0 317.135 -121.418 53.2098 -28.8431 -0.129972}
+    {4 6 -4.5 11 1 306.595 -116.272 64.8111 -15.9027 -0.19651}
+  }
   ## ---- optical tables (Geant4 materials of the geometry): name, then energy [eV] and value pairs ----
   add OpticsTable {ARC_SiPM_QuantumEfficiency 1.1000 0 1.3000 0 1.5500 0.13 1.7710 0.26 2.1010 0.4 2.4650 0.51 2.6550 0.53 2.7430 0.56 2.8370 0.57 2.9380 0.59 3.0020 0.6 3.0840 0.6 3.1630 0.59 3.3780 0.52 3.6470 0.47 3.8500 0.46 4.1470 0.41 4.3200 0.2 4.5000 0.1 4.7000 0 4.9000 0}
   add OpticsTable {RINDEX__C4F10_PFRICH 1.8785 1.0013 1.9239 1.0013 2.1054 1.00131 2.3247 1.00131 2.5950 1.00132 2.9365 1.00133 3.3814 1.00134 3.9852 1.00136 4.8516 1.0014 6.1992 1.00149}
