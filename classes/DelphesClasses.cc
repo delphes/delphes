@@ -231,6 +231,10 @@ Candidate::Candidate() :
   Phi(0), ErrorPhi(0),
   Nclusters(0.0),
   dNdx(0.0),
+  CherenkovAngleGas(-1.0),
+  CherenkovAngleAerogel(-1.0),
+  NpeGas(0.0),
+  NpeAerogel(0.0),
   Xd(0), Yd(0), Zd(0),
   XFirstHit(0), YFirstHit(0), ZFirstHit(0),
   TrackResolution(0),
@@ -420,6 +424,10 @@ void Candidate::Copy(TObject &obj) const
   object.ZFirstHit = ZFirstHit;
   object.Nclusters = Nclusters;
   object.dNdx = dNdx;
+  object.CherenkovAngleGas = CherenkovAngleGas;
+  object.CherenkovAngleAerogel = CherenkovAngleAerogel;
+  object.NpeGas = NpeGas;
+  object.NpeAerogel = NpeAerogel;
   object.TrackResolution = TrackResolution;
   object.NCharged = NCharged;
   object.NNeutrals = NNeutrals;
@@ -572,6 +580,10 @@ void Candidate::Clear(Option_t * /*option*/)
   ZFirstHit = 0.0;
   Nclusters = 0.0;
   dNdx = 0.0;
+  CherenkovAngleGas = -1.0;
+  CherenkovAngleAerogel = -1.0;
+  NpeGas = 0.0;
+  NpeAerogel = 0.0;
   TrackResolution = 0.0;
   NCharged = 0;
   NNeutrals = 0;

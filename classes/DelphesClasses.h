@@ -490,6 +490,12 @@ public:
   Float_t Nclusters; // Number of ionization clusters
   Float_t dNdx; // Number of ionization clusters
 
+  // ARC (Array of RICH Cells) Cherenkov emulation, see modules/ARCTracing
+  Float_t CherenkovAngleGas; // measured Cherenkov angle of the gas ring [rad] (-1 if no ring)
+  Float_t CherenkovAngleAerogel; // measured Cherenkov angle of the aerogel ring [rad] (-1 if no ring)
+  Float_t NpeGas; // number of photo-electrons of the gas ring
+  Float_t NpeAerogel; // number of photo-electrons of the aerogel ring
+
   Float_t ErrorP; // track momentum error
   Float_t ErrorPT; // track transverse momentum error
   Float_t ErrorPhi; // track azimuthal angle error
@@ -793,6 +799,12 @@ public:
 
   Float_t Nclusters; // Number of ionization clusters
   Float_t dNdx; // Number of ionization clusters per unit length
+
+  // ARC (Array of RICH Cells) Cherenkov emulation, see modules/ARCTracing
+  Float_t CherenkovAngleGas; // measured Cherenkov angle of the gas ring [rad] (-1 if no ring)
+  Float_t CherenkovAngleAerogel; // measured Cherenkov angle of the aerogel ring [rad] (-1 if no ring)
+  Float_t NpeGas; // number of photo-electrons of the gas ring
+  Float_t NpeAerogel; // number of photo-electrons of the aerogel ring
 
   Float_t Xd;
   Float_t Yd;

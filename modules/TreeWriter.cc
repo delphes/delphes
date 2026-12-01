@@ -373,6 +373,10 @@ void TreeWriter::ProcessTracks(ExRootTreeBranch *branch, TObjArray *array)
     entry->DZ = candidate->DZ;
     entry->Nclusters = candidate->Nclusters;
     entry->dNdx = candidate->dNdx;
+    entry->CherenkovAngleGas = candidate->CherenkovAngleGas;
+    entry->CherenkovAngleAerogel = candidate->CherenkovAngleAerogel;
+    entry->NpeGas = candidate->NpeGas;
+    entry->NpeAerogel = candidate->NpeAerogel;
 
     entry->ErrorP = candidate->ErrorP;
     entry->ErrorPT = candidate->ErrorPT;
