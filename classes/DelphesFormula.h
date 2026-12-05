@@ -34,7 +34,8 @@ public:
 
   Int_t Compile(const char *expression);
 
-  Double_t Eval(Double_t pt, Double_t eta = 0, Double_t phi = 0, Double_t energy = 0, Candidate *candidate = nullptr);
+  // delta: optional module-specific variable (e.g. photon pointing deviation), 0 if not passed
+  Double_t Eval(Double_t pt, Double_t eta = 0, Double_t phi = 0, Double_t energy = 0, Candidate *candidate = nullptr, Double_t delta = 0);
 
   ClassDef(DelphesFormula, 1)
 };

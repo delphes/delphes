@@ -859,8 +859,10 @@ Bool_t DualReadoutCalorimeter::SmearPhotonDirection(Candidate *candidate, const 
   // vertex-agnostic pointing direction
   if(fPhotonPointing && flight.Mag() > 0.0)
   {
-    sigmaThetaP = fPointingThetaResolutionFormula->Eval(0.0, fTowerEta, 0.0, energy);
-    sigmaPhiP = fPointingPhiResolutionFormula->Eval(0.0, fTowerEta, 0.0, energy);
+    // deviation of the flight direction from the IP ray of the impact point
+    const Double_t delta = (impact.Mag() > 0.0) ? flight.Angle(impact) : 0.0;
+    sigmaThetaP = fPointingThetaResolutionFormula->Eval(0.0, fTowerEta, 0.0, energy, nullptr, delta);
+    sigmaPhiP = fPointingPhiResolutionFormula->Eval(0.0, fTowerEta, 0.0, energy, nullptr, delta);
 
     if(sigmaThetaP > 0.0 && sigmaPhiP > 0.0)
     {
