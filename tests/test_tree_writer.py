@@ -17,9 +17,10 @@ def load_conf(config):
 def write_tree(tmp_path, config, array_names, fill, n_events=1):
     output_file = tmp_path / "delphes_tree.root"
     fout = ROOT.TFile(str(output_file), "RECREATE")
+    conf_reader = load_conf(config)
     writer = ROOT.ExRootTreeWriter(fout, "Delphes")
     module = ROOT.Delphes("Delphes")
-    module.SetConfReader(load_conf(config))
+    module.SetConfReader(conf_reader)
     module.SetTreeWriter(writer)
     factory = module.GetFactory()
 
@@ -37,6 +38,7 @@ def write_tree(tmp_path, config, array_names, fill, n_events=1):
         writer.Write()
     finally:
         module.Finish()
+        del writer
         fout.Close()
     return output_file
 

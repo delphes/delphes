@@ -366,11 +366,14 @@ def read_tree_branch(load_delphes, tmp_path, build, config=None, index=1):
     path = tmp_path / f"output_{index}.root"
     fout = ROOT.TFile(str(path), "RECREATE")
     module, _, writer = load_delphes(config, fout)
-    build(module, writer)
-    writer.Fill()
-    writer.Write()
-    module.Finish()
-    fout.Close()
+    try:
+        build(module, writer)
+        writer.Fill()
+        writer.Write()
+    finally:
+        module.Finish()
+        del writer
+        fout.Close()
     fin = ROOT.TFile(str(path))
     reader = ROOT.ExRootTreeReader(fin.Get("Delphes"))
     return reader, fin
