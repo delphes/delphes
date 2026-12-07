@@ -1,0 +1,34 @@
+@PACKAGE_INIT@
+
+include(CMakeFindDependencyMacro)
+set(DELPHES_HAS_DISPLAY7 @DELPHES_EVE7@)
+set(_delphes_root_components EG Eve Gui GuiHtml)
+if(DELPHES_HAS_DISPLAY7)
+  list(APPEND _delphes_root_components ROOTEve ROOTWebDisplay RHTTP)
+endif()
+find_dependency(ROOT COMPONENTS ${_delphes_root_components})
+unset(_delphes_root_components)
+
+include("${CMAKE_CURRENT_LIST_DIR}/DelphesTargets.cmake")
+
+# Variables provided for compatibility with FindDelphes.cmake
+set(DELPHES_VERSION @PROJECT_VERSION@)
+set_and_check(DELPHES_INCLUDE_DIR "@PACKAGE_DELPHES_INCLUDE_INSTALL_DIR@")
+set(DELPHES_EXTERNALS_INCLUDE_DIR "${DELPHES_INCLUDE_DIR}")
+set(DELPHES_INCLUDE_DIRS "${DELPHES_INCLUDE_DIR}")
+set(DELPHES_EXTERNALS_INCLUDE_DIRS "${DELPHES_EXTERNALS_INCLUDE_DIR}")
+set(DELPHES_EXTERNALS_TKCOV_INCLUDE_DIR "${DELPHES_INCLUDE_DIR}/TrackCovariance")
+set(DELPHES_EXTERNALS_TKCOV_INCLUDE_DIRS "${DELPHES_EXTERNALS_TKCOV_INCLUDE_DIR}")
+set(DELPHES_LIBRARY Delphes::Delphes)
+set(DELPHES_LIBRARIES Delphes::Delphes)
+set_and_check(DELPHES_BINARY_DIR "@PACKAGE_DELPHES_BINARY_INSTALL_DIR@")
+set_and_check(DELPHES_CARDS_DIR "@PACKAGE_DELPHES_CARDS_INSTALL_DIR@")
+set(DELPHES_TRACK_COV_HEADER "${DELPHES_INCLUDE_DIR}/modules/TrackCovariance.h")
+
+check_required_components(Delphes)
+
+if(NOT DEFINED Delphes_FOUND OR Delphes_FOUND)
+  set(DELPHES_FOUND TRUE)
+else()
+  set(DELPHES_FOUND FALSE)
+endif()
