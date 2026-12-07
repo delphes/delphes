@@ -24,7 +24,7 @@
 #include "TEveWindow.h"
 #include "TH1F.h"
 #include "TString.h"
-#include "external/ExRootAnalysis/ExRootTreeReader.h"
+#include "ExRootAnalysis/ExRootTreeReader.h"
 #include <RQ_OBJECT.h>
 #include <map>
 #include <vector>
