@@ -40,7 +40,8 @@ set(DELPHES_INCLUDE_DIRS ${DELPHES_INCLUDE_DIR} ${DELPHES_EXTERNALS_INCLUDE_DIR}
 set(DELPHES_EXTERNALS_INCLUDE_DIRS ${DELPHES_EXTERNALS_INCLUDE_DIR})
 set(DELPHES_LIBRARIES ${DELPHES_LIBRARY})
 
-# Delphes does not offer an obvious version indicator, but we need to know
+# Delphes installs DelphesConfig.cmake, which provides Delphes_VERSION,
+# since 3.5.2. Older versions do not offer a version indicator, but we need to know
 # whether the TrackCovariance module is available or not. So here we simply
 # check whether the corresponding header is installed
 find_file(DELPHES_TRACK_COV_HEADER modules/TrackCovariance.h PATHS ${DELPHES_INCLUDE_DIRS} NO_DEFAULT_PATHS)

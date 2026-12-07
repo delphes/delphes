@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.5...4.0)
 
-project(Delphes)
+project(Delphes VERSION 3.5.2)
 
 add_compile_options(-fPIC -Wall -D_FILE_OFFSET_BITS=64 -DDROP_CGAL)
 
@@ -97,7 +97,13 @@ add_library(Delphes SHARED
   $<TARGET_OBJECTS:TrackCovariance>
 )
 
+add_library(Delphes::Delphes ALIAS Delphes)
 target_link_libraries(Delphes PUBLIC ROOT::Core ROOT::Hist ROOT::Tree ROOT::MathCore ROOT::Physics ROOT::EG)
+target_include_directories(Delphes PUBLIC
+  $<BUILD_INTERFACE:${PROJECT_SOURCE_DIR}>
+  $<BUILD_INTERFACE:${PROJECT_SOURCE_DIR}/external>
+  $<INSTALL_INTERFACE:include>
+)
 
 if(PYTHIA8_FOUND)
   target_link_libraries(Delphes PUBLIC ${PYTHIA8_LIBRARIES} ${CMAKE_DL_LIBS})
@@ -107,14 +113,43 @@ add_library(DelphesDisplay SHARED
   $<TARGET_OBJECTS:display>
 )
 
+add_library(Delphes::DelphesDisplay ALIAS DelphesDisplay)
 target_link_libraries(DelphesDisplay PUBLIC Delphes ROOT::Geom ROOT::Graf3d ROOT::RGL ROOT::Eve ROOT::GuiHtml)
 
-install(TARGETS Delphes DelphesDisplay DESTINATION lib)
+install(TARGETS Delphes DelphesDisplay EXPORT DelphesTargets DESTINATION lib)
 
 if(DELPHES_EVE7)
   add_library(DelphesDisplay7 SHARED
     $<TARGET_OBJECTS:display7>
   )
+  add_library(Delphes::DelphesDisplay7 ALIAS DelphesDisplay7)
   target_link_libraries(DelphesDisplay7 PUBLIC Delphes ROOT::Geom ROOT::Gpad ROOT::RHTTP ROOT::ROOTWebDisplay ROOT::ROOTEve)
-  install(TARGETS DelphesDisplay7 DESTINATION lib)
+  install(TARGETS DelphesDisplay7 EXPORT DelphesTargets DESTINATION lib)
 endif()
+
+# CMake package configuration, for find_package(Delphes) downstream
+include(CMakePackageConfigHelpers)
+set(DELPHES_CMAKE_INSTALL_DIR lib/cmake/Delphes)
+set(DELPHES_INCLUDE_INSTALL_DIR include)
+set(DELPHES_BINARY_INSTALL_DIR bin)
+set(DELPHES_CARDS_INSTALL_DIR cards)
+
+install(EXPORT DelphesTargets
+  NAMESPACE Delphes::
+  DESTINATION ${DELPHES_CMAKE_INSTALL_DIR})
+
+configure_package_config_file(
+  ${PROJECT_SOURCE_DIR}/cmake/DelphesConfig.cmake.in
+  ${PROJECT_BINARY_DIR}/DelphesConfig.cmake
+  INSTALL_DESTINATION ${DELPHES_CMAKE_INSTALL_DIR}
+  PATH_VARS DELPHES_INCLUDE_INSTALL_DIR DELPHES_BINARY_INSTALL_DIR DELPHES_CARDS_INSTALL_DIR)
+
+write_basic_package_version_file(
+  ${PROJECT_BINARY_DIR}/DelphesConfigVersion.cmake
+  VERSION ${PROJECT_VERSION}
+  COMPATIBILITY SameMajorVersion)
+
+install(FILES
+  ${PROJECT_BINARY_DIR}/DelphesConfig.cmake
+  ${PROJECT_BINARY_DIR}/DelphesConfigVersion.cmake
+  DESTINATION ${DELPHES_CMAKE_INSTALL_DIR})
