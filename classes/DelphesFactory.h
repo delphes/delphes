@@ -29,11 +29,11 @@
  */
 
 #include "TNamed.h"
+#include "TObjArray.h"
 
 #include <map>
 #include <set>
 
-class TObjArray;
 class Candidate;
 
 class ExRootTreeBranch;
