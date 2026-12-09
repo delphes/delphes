@@ -437,9 +437,6 @@ void  VertexFit::VertexFitter()
 			TVectorD newPar = *fPar[i] - ((*fCov[i]) * (*fAti[i])) * lambda;
                         if ( fParNew[i] ) delete fParNew[i];
 			fParNew[i] = new TVectorD(newPar);
-			TMatrixDSym newCov = GetNewCov(i);
-                        if ( fCovNew[i] ) delete fCovNew[i];
-			fCovNew[i] = new TMatrixDSym(newCov);
 		}
 		// Add external constraint to Chi2
 		if (fVtxCst) Chi2 += fCovCstInv.Similarity(x - fxCst);
@@ -458,6 +455,16 @@ void  VertexFit::VertexFitter()
 		fChi2 = Chi2;		// Vertex fit Chi2
 		//std::cout << "Found vertex " << fXv(0) << ", " << fXv(1) << ", " << fXv(2) << std::endl;
 	}		// end of iteration loop
+	//
+	// Updated track covariances. They do not enter the iterations, so they
+	// are computed only once, with the work arrays of the last iteration
+	// (identical to computing them in every iteration and keeping the last).
+	for (Int_t i = 0; i < fNtr; i++)
+	{
+		TMatrixDSym newCov = GetNewCov(i);
+		if ( fCovNew[i] ) delete fCovNew[i];
+		fCovNew[i] = new TMatrixDSym(newCov);
+	}
 	//
 	fVtxDone = kTRUE;		// Set fit completion flag
 	//fRstart = TMath::Sqrt(fXv(0)*fXv(0) + fXv(1)*fXv(1));	// Store fit 
