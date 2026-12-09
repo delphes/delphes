@@ -46,12 +46,10 @@ private:
 	// Work arrays
 	std::vector<Double_t> ffi;			// Fit phases
 	std::vector<TVectorD*> fx0i;			// Track expansion points
-	std::vector<TVectorD*> fai;			// dx/dphi
 	std::vector<TVectorD*> fdi;			// x-shift
-	std::vector<Double_t> fa2i;			// a'Wa
 	std::vector<TMatrixD*> fAti;			// A transposed
-	std::vector<TMatrixDSym*> fDi;			// W-WBW
-	std::vector<TMatrixDSym*> fWi;			// (ACA')^-1
+	std::vector<TMatrixDSym*> fDi;			// W - W a a' W / (a'Wa), with W = (ACA')^-1, a = dx/dphi
+	std::vector<TVectorD*> fgi;			// W a / (a'Wa)
 	std::vector<TMatrixDSym*> fWinvi;		// ACA'
 	
 	// cached intermediate results
@@ -73,6 +71,8 @@ private:
 	TVectorD Fill_x0(TVectorD par);			// Track position at dma to z-axis
 	TVectorD Fill_x(TVectorD par, Double_t phi, Bool_t Q);	// Track position at given phase
 	void UpdateTrkArrays(Int_t i);			// Fill track realted arrays
+	void ProjectedWeight(const TMatrixDSym& V, const TVectorD& a,
+		TMatrixDSym& D, TVectorD& g);		// D and g from position covariance V and direction a
 	void VtxFitNoSteer();				// Vertex fitter routine w/o parameter steering
 	void VertexFitter();				// Vertex fitter routine w/  parameter steering
 public:
