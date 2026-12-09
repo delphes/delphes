@@ -456,15 +456,10 @@ void  VertexFit::VertexFitter()
 		//std::cout << "Found vertex " << fXv(0) << ", " << fXv(1) << ", " << fXv(2) << std::endl;
 	}		// end of iteration loop
 	//
-	// Updated track covariances. They do not enter the iterations, so they
-	// are computed only once, with the work arrays of the last iteration
-	// (identical to computing them in every iteration and keeping the last).
-	for (Int_t i = 0; i < fNtr; i++)
-	{
-		TMatrixDSym newCov = GetNewCov(i);
-		if ( fCovNew[i] ) delete fCovNew[i];
-		fCovNew[i] = new TMatrixDSym(newCov);
-	}
+	// Note: the updated track covariances are not stored here. fCovNew is
+	// never read, and GetNewCov(i) recomputes them on request, so computing
+	// them after every fit (O(Ntr^2) 5x5 products) was wasted work, e.g. for
+	// iterative track rejection that only needs the chi2 list.
 	//
 	fVtxDone = kTRUE;		// Set fit completion flag
 	//fRstart = TMath::Sqrt(fXv(0)*fXv(0) + fXv(1)*fXv(1));	// Store fit 
