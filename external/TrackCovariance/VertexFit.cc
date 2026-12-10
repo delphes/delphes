@@ -202,8 +202,8 @@ void VertexFit::UpdateTrkArrays(Int_t i)
 	//
 	// Get track parameters, covariance and phase
 	Double_t fs = ffi[i];			// Get phase
-	TVectorD par = *fParNew[i];
-	TMatrixDSym Cov = *fCov[i];
+	const TVectorD& par = *fParNew[i];
+	const TMatrixDSym& Cov = *fCov[i];
 	//
 	// Fill all track related work arrays arrays
 	TMatrixD A(3,5);				// A = dx/da = derivatives wrt track parameters
@@ -212,8 +212,7 @@ void VertexFit::UpdateTrkArrays(Int_t i)
 	TMatrixDSym Winv = Cov;				
 	Winv.Similarity(A);			// W^-1 = A*C*A'
 
-	TMatrixD At(TMatrixD::kTransposed, A);		// A transposed
-	fAti.push_back(new TMatrixD(At));		// Store A'
+	fAti.push_back(new TMatrixD(TMatrixD::kTransposed, A));	// Store A' (A transposed)
 	fWinvi.push_back(new TMatrixDSym(Winv));	// Store W^-1 matrix
 	//
 	TVectorD xs = Fill_x(par, fs, fCharged[i]);
@@ -380,16 +379,12 @@ void  VertexFit::VertexFitter()
 		//
 		for (Int_t i = 0; i < fNtr; i++)
 		{
-			// Get track helix parameters and their covariance matrix
-			TVectorD par = *fPar[i];
-			TMatrixDSym Cov = *fCov[i];
-			//
 			// Update track related arrays
 			//
 			UpdateTrkArrays(i);
-			TMatrixDSym Ds = *fDi[i];
-			TMatrixDSym Winv = *fWinvi[i];
-			TMatrixDSym DsW1Ds = Winv.Similarity(Ds);	// Service matrix to calculate covX
+			const TMatrixDSym& Ds = *fDi[i];
+			TMatrixDSym DsW1Ds = *fWinvi[i];
+			DsW1Ds.Similarity(Ds);	// Service matrix to calculate covX
 			//
 			// Update global arrays
 			DW1D += DsW1Ds;
@@ -424,22 +419,17 @@ void  VertexFit::VertexFitter()
 		for (Int_t i = 0; i < fNtr; i++)
 		{
 			TVectorD lambda = (*fDi[i]) * (*fx0i[i] - x - *fdi[i]);
-			TMatrixDSym Wm1 = *fWinvi[i];
-			fChi2List(i) = Wm1.Similarity(lambda);
+			fChi2List(i) = fWinvi[i]->Similarity(lambda);
 			if(fChi2List(i) < 0.0){
 				//std::cout<<"# "<<i<<", Chi2= "<<fChi2List(i)<<", Wm1:"<<std::endl; Wm1.Print();
 				//std::cout<<"Lambda= "<<std::endl; lambda.Print();
 			}
 			Chi2 += fChi2List(i);
-			TVectorD a = *fai[i];
 			TVectorD b = (*fWi[i]) * (x - *fx0i[i] + *fdi[i]);
-			ffi[i] += Dot(a, b) / fa2i[i];
+			ffi[i] += Dot(*fai[i], b) / fa2i[i];
 			TVectorD newPar = *fPar[i] - ((*fCov[i]) * (*fAti[i])) * lambda;
                         if ( fParNew[i] ) delete fParNew[i];
 			fParNew[i] = new TVectorD(newPar);
-			TMatrixDSym newCov = GetNewCov(i);
-                        if ( fCovNew[i] ) delete fCovNew[i];
-			fCovNew[i] = new TMatrixDSym(newCov);
 		}
 		// Add external constraint to Chi2
 		if (fVtxCst) Chi2 += fCovCstInv.Similarity(x - fxCst);
@@ -458,6 +448,11 @@ void  VertexFit::VertexFitter()
 		fChi2 = Chi2;		// Vertex fit Chi2
 		//std::cout << "Found vertex " << fXv(0) << ", " << fXv(1) << ", " << fXv(2) << std::endl;
 	}		// end of iteration loop
+	//
+	// Note: the updated track covariances are not stored here. fCovNew is
+	// never read, and GetNewCov(i) recomputes them on request, so computing
+	// them after every fit (O(Ntr^2) 5x5 products) was wasted work, e.g. for
+	// iterative track rejection that only needs the chi2 list.
 	//
 	fVtxDone = kTRUE;		// Set fit completion flag
 	//fRstart = TMath::Sqrt(fXv(0)*fXv(0) + fXv(1)*fXv(1));	// Store fit 

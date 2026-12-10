@@ -44,9 +44,10 @@ void VertexMore::Init(VertexFit* V)
 	fPar.ResizeTo(5);	fPar.Zero();
 	fCov.ResizeTo(5, 5);	fCov.Zero();
 	fCp.ResizeTo(3, 3);
-	CalcParCov();
+	std::vector<TMatrixD> dp;		// dp[i*fNtr+k] = DpDa0(i, k)
+	CalcParCov(dp);
 	fBigCov.ResizeTo(3 * (fNtr + 1), 3 * (fNtr + 1));
-	FillBigCov();
+	FillBigCov(dp);
 	fBigPar.ResizeTo(3 * (fNtr + 1));
 	FillBigPar();
 	fPar = MakeVpar();
@@ -161,14 +162,14 @@ TMatrixD VertexMore::DpDa0(Int_t i, Int_t k)
 	return dPidPar0k;
 }
 //
-TMatrixD VertexMore::BuildPPcov(Int_t i, Int_t j)
+TMatrixD VertexMore::BuildPPcov(Int_t i, Int_t j, const std::vector<TMatrixD>& dp)
 {
 	TMatrixD pCov(3,3); pCov.Zero();
 	//
 	// Loop over all initial track parameters
 	for(Int_t k=0; k<fNtr; k++){
-		TMatrixD Dpi  = DpDa0(i, k);
-		TMatrixD Dpj  = DpDa0(j, k);
+		const TMatrixD& Dpi = dp[i * fNtr + k];
+		const TMatrixD& Dpj = dp[j * fNtr + k];
 		TMatrixD DpjT(TMatrixD::kTransposed, Dpj);
 		TMatrixDSym Ck = fV->GetOldCov(k);	// Initial track par. cov.
 		pCov += Dpi*(Ck*DpjT);
@@ -176,13 +177,13 @@ TMatrixD VertexMore::BuildPPcov(Int_t i, Int_t j)
 	return pCov;
 }
 //
-TMatrixD VertexMore::BuildPXcov(Int_t i)
+TMatrixD VertexMore::BuildPXcov(Int_t i, const std::vector<TMatrixD>& dp)
 {
 	TMatrixD pxCov(3,3); pxCov.Zero();
 	//
 	// Loop over all initial track parameters
 	for(Int_t k=0; k<fNtr; k++){
-		TMatrixD Dpi  = DpDa0(i, k);
+		const TMatrixD& Dpi = dp[i * fNtr + k];
 		TMatrixDSym Ck = fV->GetOldCov(k);	// Initial track par. cov.
 		TMatrixD DxvDa0_k = fV->GetDxvDpar0(k);
 		TMatrixD DxvDa0_kT(TMatrixD::kTransposed, DxvDa0_k);
@@ -192,7 +193,7 @@ TMatrixD VertexMore::BuildPXcov(Int_t i)
 	return pxCov;
 }
 //
-void VertexMore::CalcParCov()
+void VertexMore::CalcParCov(std::vector<TMatrixD>& dp)
 {
 	//
 	TVectorD xv = fXv;		// Vertex position
@@ -233,10 +234,13 @@ void VertexMore::CalcParCov()
 		//
 		pv += p;	// Total momentum
 		//
+		// Momentum derivatives of track i (needs fpi[i])
+		for (Int_t k = 0; k < fNtr; k++) dp.push_back(DpDa0(i, k));
+		//
 		// Get momentum errors
 		//
 		TMatrixDSym pCov(3);
-		TMatrixD pCovTmp = BuildPPcov(i, i);	// Get momentum covariance
+		TMatrixD pCovTmp = BuildPPcov(i, i, dp);	// Get momentum covariance
 		for(Int_t h1=0; h1<3; h1++){		// Symmetrize
 			for(Int_t h2=0; h2<3; h2++)pCov(h1,h2) = 0.5*(pCovTmp(h1,h2)+pCovTmp(h2,h1));
 		}
@@ -251,7 +255,7 @@ void VertexMore::CalcParCov()
 	TMatrixD CovPtot(3, 3); CovPtot.Zero();
 	for (Int_t i = 0; i < fNtr; i++) {
 		for (Int_t j = 0; j < fNtr; j++) {
-			CovPtot += BuildPPcov(i,j);
+			CovPtot += BuildPPcov(i, j, dp);
 		}
 	}
 	//
@@ -280,7 +284,7 @@ TVectorD VertexMore::MakeVpar()
 	return fPar;
 }
 //
-void VertexMore::FillBigCov()
+void VertexMore::FillBigCov(const std::vector<TMatrixD>& dp)
 {
 	//
 	// Fill x vertex track momenta correlations
@@ -294,13 +298,13 @@ void VertexMore::FillBigCov()
 	// 
 	for(Int_t i=0; i<fNtr; i++){	// loop on <x, p_i>
 		// <x,p>
-		TMatrixD CovPX = BuildPXcov(i);
+		TMatrixD CovPX = BuildPXcov(i, dp);
 		TMatrixD CovXP(TMatrixD::kTransposed, CovPX);
 		TMatrixDSub(BigCov, 0, 2, 3 * (i + 1), 3 * (i + 2) - 1) = CovXP; // <x.p>
 		TMatrixDSub(BigCov, 3 * (i + 1), 3 * (i + 2) - 1, 0, 2) = CovPX; // <p.x>
 		// <p, p>
 		for(Int_t j=0; j<fNtr; j++){
-			TMatrixD CovPP = BuildPPcov(i,j);
+			TMatrixD CovPP = BuildPPcov(i, j, dp);
 			TMatrixDSub(BigCov, 3 * (i + 1), 3 * (i + 2) - 1, 3 * (j + 1), 3 * (j + 2) - 1) = CovPP;
 		}
 	}
