@@ -113,20 +113,17 @@ void VertexFit::ResetWrkArrays()
 		for (Int_t i = 0; i < N; i++)
 		{
 			if (fx0i[i])  { fx0i[i]->Clear();	delete fx0i[i]; }
-			if (fai[i])   { fai[i]->Clear();	delete fai[i]; }
 			if (fdi[i])   { fdi[i]->Clear();	delete fdi[i]; }
 			if (fAti[i])  { fAti[i]->Clear();	delete fAti[i]; }
 			if (fDi[i])   { fDi[i]->Clear();	delete fDi[i]; }
-			if (fWi[i])   { fWi[i]->Clear();	delete fWi[i]; }
+			if (fgi[i])   { fgi[i]->Clear();	delete fgi[i]; }
 			if (fWinvi[i]){ fWinvi[i]->Clear();     delete fWinvi[i]; }
 		}
-		fa2i.clear();
 		fx0i.clear();
-		fai.clear();
 		fdi.clear();
 		fAti.clear();
 		fDi.clear();
-		fWi.clear();
+		fgi.clear();
 		fWinvi.clear();
 	}
 	fCachedDm1.reset();
@@ -222,23 +219,67 @@ void VertexFit::UpdateTrkArrays(Int_t i)
 	TVectorD di = A * (par - *fPar[i]);			// x-shift
 	fdi.push_back(new TVectorD(di));			// Store x-shift	
 	//
-	TMatrixDSym W = RegInv(Winv);				// W = (A*C*A')^-1
-	fWi.push_back(new TMatrixDSym(W));			// Store W matrix
-	//
 	TVectorD a(3);						// a = dx/ds = derivatives wrt phase
 	if(fCharged[i]) a = derXds(par, fs);	
 	else 		a = derXds_N(par, fs);	
-	fai.push_back(new TVectorD(a));				// Store a
 	//
-	Double_t a2 = W.Similarity(a);
-	fa2i.push_back(a2);							// Store a2
-	//
-	// Build D matrix
-	TMatrixDSym B(3);
-	B.Rank1Update(a, -1. / a2);
-	B.Similarity(W);
-	TMatrixDSym Ds = W + B;						// D matrix
+	// Build D matrix and phase gradient
+	TMatrixDSym Ds(3);
+	TVectorD g(3);
+	ProjectedWeight(Winv, a, Ds, g);
 	fDi.push_back(new TMatrixDSym(Ds));			// Store D matrix
+	fgi.push_back(new TVectorD(g));				// Store g = W a/(a'Wa)
+}
+//
+// Weight matrix of a track point projected perpendicular to the track:
+//
+//	D = W - W a a' W / (a'Wa)	and	g = W a / (a'Wa),	with W = V^-1,
+//
+// for the position covariance V of the point and the track direction a.
+//
+// V has almost no spread along a (condition numbers of 1e7 are typical, up to
+// 1e16), so W is dominated by that direction and computing D as written
+// subtracts nearly equal large numbers: D loses about log10(cond(V)) digits, and
+// the chi2 and phases computed from it are correspondingly noisy (seen as fits
+// that hop around near the minimum without meeting the convergence criterion).
+// Both are computed here without forming W, using the exact identities
+//
+//	D = U (U'VU)^-1 U'	and	g = (1 - D V) a / (a'a),
+//
+// where U is a 3x2 orthonormal basis perpendicular to a; only the 2x2 matrix
+// U'VU, which does not contain the poorly measured direction, is inverted.
+//
+void VertexFit::ProjectedWeight(const TMatrixDSym& V, const TVectorD& a,
+	TMatrixDSym& D, TVectorD& g)
+{
+	Double_t a2 = Dot(a, a);
+	TVectorD n = a;
+	n *= 1.0 / TMath::Sqrt(a2);				// unit vector along a
+	//
+	// Orthonormal basis (u1, u2) perpendicular to n
+	Int_t k = 0;						// axis least aligned with n
+	for (Int_t i = 1; i < 3; i++) if (TMath::Abs(n(i)) < TMath::Abs(n(k))) k = i;
+	TVectorD u1(3);
+	u1(k) = 1.0;
+	u1 -= Dot(u1, n) * n;
+	u1 *= 1.0 / TMath::Sqrt(Dot(u1, u1));
+	TVectorD u2(3);						// u2 = n x u1
+	u2(0) = n(1) * u1(2) - n(2) * u1(1);
+	u2(1) = n(2) * u1(0) - n(0) * u1(2);
+	u2(2) = n(0) * u1(1) - n(1) * u1(0);
+	TMatrixD U(3, 2);
+	for (Int_t i = 0; i < 3; i++) {
+		U(i, 0) = u1(i);
+		U(i, 1) = u2(i);
+	}
+	//
+	TMatrixDSym V2 = V;
+	V2.SimilarityT(U);					// U'VU (2x2)
+	TMatrixDSym V2inv = RegInv(V2);
+	D = V2inv.Similarity(U);				// U (U'VU)^-1 U' (3x3)
+	//
+	g = a - D * (V * a);
+	g *= 1.0 / a2;						// (1 - D V) a / (a'a)
 }
 //
 void VertexFit::VtxFitNoSteer()
@@ -249,7 +290,8 @@ void VertexFit::VtxFitNoSteer()
 	std::vector<TVectorD*> x0i;				// Tracks at ma
 	std::vector<TVectorD*> ni;				// Track derivative wrt phase
 	std::vector<TMatrixDSym*> Ci;				// Position error matrix at fixed phase
-	std::vector<TVectorD*> wi;				// Ci*ni
+	std::vector<TMatrixDSym*> Di;				// Ci^-1 projected perpendicular to ni
+	std::vector<TVectorD*> wi;				// Ci^-1 ni / (ni' Ci^-1 ni)
 	std::vector<Double_t> s_in;				// Starting phase
 	//
 	// 
@@ -276,8 +318,11 @@ void VertexFit::VtxFitNoSteer()
 			A = derXdPar_N(par, s);}
 		//
 		Ci.push_back(new TMatrixDSym(Cov.Similarity(A)));
-		TMatrixDSym Cinv = RegInv(*Ci[i]);
-		wi.push_back(new TVectorD(Cinv * (*ni[i])));
+		TMatrixDSym Dd(3);
+		TVectorD w(3);
+		ProjectedWeight(*Ci[i], *ni[i], Dd, w);
+		Di.push_back(new TMatrixDSym(Dd));
+		wi.push_back(new TVectorD(w));
 		s_in.push_back(s);
 		if(!fCharged[i]){
 			/*std::cout<<"i = "<<i<<", Neutral s = "<<s<<std::endl;
@@ -297,12 +342,8 @@ void VertexFit::VtxFitNoSteer()
 	TVectorD Dx(3); Dx.Zero();
 	for (Int_t i = 0; i < fNtr; i++)
 	{
-		TMatrixDSym Cinv = RegInv(*Ci[i]);
-		TMatrixDSym W(3);
-		W.Rank1Update(*wi[i], 1. / Ci[i]->Similarity(*wi[i]));
-		TMatrixDSym Dd = Cinv - W;
-		D += Dd;
-		Dx += Dd * (*x0i[i]);
+		D += *Di[i];
+		Dx += (*Di[i]) * (*x0i[i]);
 	}
 	if(fVtxCst){
 		D  += fCovCstInv;
@@ -314,7 +355,7 @@ void VertexFit::VtxFitNoSteer()
 	// Get fit phases
 	//
 	for (Int_t i = 0; i < fNtr; i++){
-		Double_t si = Dot(*wi[i], fXv - (*x0i[i])) / Ci[i]->Similarity(*wi[i]);
+		Double_t si = Dot(*wi[i], fXv - (*x0i[i]));
 		ffi.push_back(si+s_in[i]);
 		//TVectorD xvi = Fill_x(*fPar[i],si, fCharged[i]);
 		//std::cout << "Fast vertex "<<i<<": xvi = "<<xvi(0)<<", "<<xvi(1)<<", "<<xvi(2) 
@@ -327,11 +368,13 @@ void VertexFit::VtxFitNoSteer()
 		x0i[i]->Clear();	delete x0i[i];
 		ni[i]->Clear();		delete ni[i];
 		Ci[i]->Clear();		delete Ci[i];
+		Di[i]->Clear();		delete Di[i];
 		wi[i]->Clear();		delete wi[i];
 	}
 	x0i.clear();;
 	ni.clear();
 	Ci.clear(); 
+	Di.clear();
 	wi.clear();
 	s_in.clear();
 }
@@ -431,9 +474,7 @@ void  VertexFit::VertexFitter()
 				//std::cout<<"Lambda= "<<std::endl; lambda.Print();
 			}
 			Chi2 += fChi2List(i);
-			TVectorD a = *fai[i];
-			TVectorD b = (*fWi[i]) * (x - *fx0i[i] + *fdi[i]);
-			ffi[i] += Dot(a, b) / fa2i[i];
+			ffi[i] += Dot(*fgi[i], x - *fx0i[i] + *fdi[i]);
 			TVectorD newPar = *fPar[i] - ((*fCov[i]) * (*fAti[i])) * lambda;
                         if ( fParNew[i] ) delete fParNew[i];
 			fParNew[i] = new TVectorD(newPar);
@@ -511,15 +552,11 @@ const TVectorD & VertexFit::DsiDa0k(Int_t i, Int_t k)
 	
 	const TMatrixDSym& Dm1 = getDm1();
 	// Other input variables
-	TVectorD ai   = *fai[i];
-	Double_t a2i  = fa2i[i];
-	TMatrixDSym Wi = *fWi[i];
 	TMatrixD Akt = *fAti[k];
 	TMatrixD Dk  = *fDi[k];
-	// final formula
-	TMatrixD T = (Akt*(Dk*Dm1-Ui3))*Wi;
-	TVectorD Sik = T*ai;
-	Sik *= 1./a2i;
+	// final formula: A_k' (D_k Dm1 - 1) W_i a_i / (a_i' W_i a_i)
+	TMatrixD T = Akt*(Dk*Dm1-Ui3);
+	TVectorD Sik = T*(*fgi[i]);
 	//
 	fCachedDsiDa0k.at(index) = std::make_shared<TVectorD>(Sik); 
 	return *fCachedDsiDa0k.at(index);
