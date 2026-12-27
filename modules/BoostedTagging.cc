@@ -78,7 +78,35 @@ Int_t BoostedTaggingClassifier::GetCategory(TObject *object)
       if(static_cast<Candidate *>(fParticleInputArray->At(i))->PID == resonance->PID) return -1;
   }
 
+  // optionally skip leptonic decays of top, W and Z (Higgs bosons are always kept)
+  if(fHadronicDecaysOnly && pdgCode != 25 && IsLeptonic(resonance)) return -1;
+
   return 0;
+}
+
+//------------------------------------------------------------------------------
+
+// check if a top, W or Z decays to leptons, following the W from a top decay and copies of the same particle
+Bool_t BoostedTaggingClassifier::IsLeptonic(const Candidate *resonance) const
+{
+  Int_t n = fParticleInputArray->GetEntriesFast();
+
+  // a chain of particles cannot be longer than the event record
+  for(Int_t step = 0; step < n && resonance->D1 >= 0; ++step)
+  {
+    const Candidate *next = nullptr;
+    for(Int_t i = resonance->D1; i <= resonance->D2 && i < n; ++i)
+    {
+      const Candidate *daughter = static_cast<Candidate *>(fParticleInputArray->At(i));
+      Int_t pdgCode = TMath::Abs(daughter->PID);
+      if(pdgCode >= 11 && pdgCode <= 16) return kTRUE;
+      if(pdgCode == 24 || daughter->PID == resonance->PID) next = daughter;
+    }
+    if(!next) return kFALSE;
+    resonance = next;
+  }
+
+  return kFALSE;
 }
 
 //------------------------------------------------------------------------------
@@ -143,6 +171,7 @@ void BoostedTagging::Init()
   fClassifier = make_unique<BoostedTaggingClassifier>(fParticleInputArray);
   fClassifier->fPTMin = GetDouble("ResonancePTMin", 0.0);
   fClassifier->fEtaMax = GetDouble("ResonanceEtaMax", 5.0);
+  fClassifier->fHadronicDecaysOnly = GetBool("HadronicDecaysOnly", true);
 
   fFilter = make_unique<ExRootFilter>(fParticleInputArray);
 
