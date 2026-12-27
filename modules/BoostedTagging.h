@@ -25,6 +25,9 @@
  *  applies tagging efficiency (mis-identification rate) formulas
  *  and sets boosted-tagging flags
  *
+ *  With HadronicDecaysOnly (default true) jets are not matched to a top, W or Z
+ *  that decays to leptons. A decay that is not in the event record counts as hadronic.
+ *
  *  \author Sihyun Jeon - Boston University
  *
  */
@@ -38,6 +41,7 @@
 #include <memory>
 
 class TObjArray;
+class Candidate;
 class DelphesFormula;
 
 class ExRootFilter;
@@ -94,7 +98,12 @@ public:
 
   Double_t fEtaMax, fPTMin;
 
+  Bool_t fHadronicDecaysOnly = kTRUE;
+
   const TObjArray *fParticleInputArray = nullptr;
+
+private:
+  Bool_t IsLeptonic(const Candidate *resonance) const;
 };
 
 #endif

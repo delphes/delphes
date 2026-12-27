@@ -1,6 +1,8 @@
 import math
 
-from .conftest import assert_deterministic, make_candidate, make_config, make_particle
+import pytest
+
+from .conftest import assert_deterministic, make_candidate, make_config, make_parton
 
 
 def boosted_tagging_config(efficiency_formula, **extra):
@@ -26,8 +28,8 @@ def run_boosted_tagging(load_delphes, config, jets, resonances):
     for pt, eta, phi, mass in jets:
         jet_array.Add(make_jet_candidate(factory, pt, eta, phi, mass))
     particle_array = module.ExportArray("inputParticles")
-    for pt, eta, pid in resonances:
-        particle_array.Add(make_particle(factory, pt, eta, pid))
+    for pt, eta, pid, *daughters in resonances:
+        particle_array.Add(make_parton(factory, pt, eta, pid, 3, *daughters))
     module.Init()
     module.Process()
     return [jet_array.At(i).BoostedTag for i in range(jet_array.GetEntries())]
@@ -137,3 +139,36 @@ def test_deterministic_with_fixed_seed(load_delphes):
         lambda: run_boosted_tagging(load_delphes, config, jets, resonances),
         extract=lambda tags: tuple(tags),
     )
+
+
+# particles are (pt, eta, pid) or, if they decay, (pt, eta, pid, first daughter, last daughter)
+DECAYS = {
+    "W to quarks": ([(180.0, 0.19, 24, 1, 2), (90.0, 0.19, 2), (90.0, 0.19, -1)], 1),
+    "W to leptons": ([(180.0, 0.19, 24, 1, 2), (90.0, 0.19, -13), (90.0, 0.19, 14)], 0),
+    "Z to quarks": ([(180.0, 0.19, 23, 1, 2), (90.0, 0.19, 5), (90.0, 0.19, -5)], 1),
+    "Z to neutrinos": ([(180.0, 0.19, 23, 1, 2), (90.0, 0.19, 12), (90.0, 0.19, -12)], 0),
+    "top to quarks": (
+        [(180.0, 0.19, 6, 1, 2), (60.0, 0.19, 5), (120.0, 0.19, 24, 3, 3), (120.0, 0.19, 24, 4, 5)]
+        + [(60.0, 0.19, 2), (60.0, 0.19, -1)],
+        1,
+    ),
+    "top to leptons": (
+        [(180.0, 0.19, 6, 1, 2), (60.0, 0.19, 5), (120.0, 0.19, 24, 3, 3), (120.0, 0.19, 24, 4, 5)]
+        + [(60.0, 0.19, -11), (60.0, 0.19, 12)],
+        0,
+    ),
+    "top to leptons, without W": ([(180.0, 0.19, 6, 1, 3), (60.0, 0.19, 5), (60.0, 0.19, -11), (60.0, 0.19, 12)], 0),
+    "Higgs to taus": ([(180.0, 0.19, 25, 1, 2), (90.0, 0.19, 15), (90.0, 0.19, -15)], 1),
+}
+
+
+@pytest.mark.parametrize("particles,tag", DECAYS.values(), ids=DECAYS.keys())
+def test_hadronic_decays_only(load_delphes, particles, tag):
+    efficiency_formula = [0, 0.0, 6, 1.0, 23, 1.0, 24, 1.0, 25, 1.0]
+    jets = [(200.0, 0.2, 0.0, None)]
+
+    config = boosted_tagging_config(efficiency_formula)
+    assert run_boosted_tagging(load_delphes, config, jets, particles) == [tag]
+
+    config = boosted_tagging_config(efficiency_formula, HadronicDecaysOnly=False)
+    assert run_boosted_tagging(load_delphes, config, jets, particles) == [1]
